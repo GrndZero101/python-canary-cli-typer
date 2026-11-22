@@ -16,7 +16,7 @@ import typer
 from python_canary_cli_typer import status
 from python_canary_cli_typer.cli import main
 from python_canary_cli_typer.http_client import build_client
-from python_canary_cli_typer.status import Probe, parse_url, probe, probe_all
+from python_canary_cli_typer.status import Probe, http_url, probe, probe_all
 
 ROUTES = {
     "https://up.example.test/": 200,
@@ -45,14 +45,14 @@ def _mock_client() -> httpx.Client:
 
 
 def test_an_http_or_https_url_is_accepted() -> None:
-    assert parse_url("https://up.example.test/") == "https://up.example.test/"
-    assert parse_url("http://up.example.test/") == "http://up.example.test/"
+    assert http_url("https://up.example.test/") == "https://up.example.test/"
+    assert http_url("http://up.example.test/") == "http://up.example.test/"
 
 
 @pytest.mark.parametrize("raw", ["up.example.test", "ftp://up.example.test/", ""])
 def test_anything_else_is_a_bad_parameter_naming_it(raw: str) -> None:
     with pytest.raises(typer.BadParameter, match=re.escape(repr(raw))):
-        parse_url(raw)
+        http_url(raw)
 
 
 def test_a_url_that_answers_is_ok() -> None:

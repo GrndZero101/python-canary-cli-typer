@@ -18,11 +18,13 @@ Why the script is never `cli`: .claude/skills/python-cli-typer/reference/typer.m
 import sys
 
 import typer
+from typer.completion import completion_init
 
 from .about import about_command
 from .config import PROG_NAME, GlobalOptions, SettingsError, load_settings
 from .logging_setup import configure_logging
 from .options import ConfigOption, VerboseOption, VersionOption
+from .output import print_error
 from .typer_entrypoint import run_app
 from .weather import weather
 
@@ -51,10 +53,13 @@ def configure(
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point. Returns an exit code; never calls sys.exit itself."""
+    # With add_completion=False typer never registers its shells, so `source_<shell>` would answer
+    # "Shell <shell> not supported" for every shell. Registering them is idempotent.
+    completion_init()
     try:
         return run_app(app, argv, prog_name=PROG_NAME)
     except SettingsError as exc:
-        sys.stderr.write(f"Error: {exc}\n")
+        print_error(str(exc))
         return USAGE_ERROR
 
 

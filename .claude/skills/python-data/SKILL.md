@@ -11,8 +11,8 @@ description: >-
 # Data command recipes
 
 A data command is an ordinary command of this CLI — **python-cli-typer** owns the command shape,
-settings and output — whose work is a polars pipeline. Verified against polars 1.44, duckdb 1.5
-and pyarrow 25.
+settings and output — whose work is a polars pipeline. Verified against polars 2.0, duckdb 1.5
+and pyarrow 26.
 
 **No pandas.** polars covers the same ground with a stricter schema model, and mixing the two means
 two mental models, two null semantics, and a silent copy at every boundary.
@@ -35,7 +35,7 @@ per service. Then:
    python-cli-typer shows: `app.command("summary")(summary_command)`.
 2. **Rename and reshape it.** Change `RECORD_SCHEMA` to your input's columns, `summarize` to your
    pipeline, and `SUMMARY_SCHEMA` and `build_summary_table` to its output. Keep the layers:
-   `parse_records_path` validates the argument, `scan_records` reads, `summarize` computes,
+   `csv_or_parquet_file` validates the argument, `scan_records` reads, `summarize` computes,
    `emit_summary` renders, and the command only delegates.
 3. **Rewrite the test's five-row `RECORDS` and its `EXPECTED`**, by hand from the rows, not by
    running the pipeline and pasting what it printed.
@@ -75,10 +75,11 @@ A `LazyFrame` reprs as a plan, so a breakpoint mid-pipeline shows no rows. From 
 - **`stage.explain()`** — the optimized plan as text. Use it to confirm a filter was pushed down
   into the scan rather than run after a full read.
 
-`LazyFrame.profile()` is deprecated since polars 1.43: per-node timings mislead under the streaming
-engine. To find a slow stage, time `collect()` on successive stages instead.
+`LazyFrame.profile()` is gone in polars 2.0, deprecated since 1.43 because per-node timings mislead
+under the streaming engine. To find a slow stage, time `collect()` on successive stages instead.
 
-For data larger than memory, `collect(engine="streaming")`. `collect(streaming=True)` was removed.
+For data larger than memory, `collect(engine="streaming")`. `collect(streaming=True)` raises a
+`TypeError` in 2.0.
 
 ## duckdb: when SQL reads better
 
@@ -110,6 +111,7 @@ def totals_by_region(frame: pl.DataFrame, con: duckdb.DuckDBPyConnection) -> pl.
 
 - **SQL in a module constant**, never assembled with an f-string. A value goes in as a parameter:
   `con.execute("SELECT ... WHERE region = ?", [region])`.
+
 - **`fetchone()` returns `None` when there is no row**, so `ty` rejects `fetchone()[0]`. Check it:
 
   ```python
@@ -122,6 +124,7 @@ def totals_by_region(frame: pl.DataFrame, con: duckdb.DuckDBPyConnection) -> pl.
 - **Cast aggregates in the SQL.** duckdb's `sum` of integers is a `HUGEINT`, which reaches polars
   as `Decimal(38, 0)`; `::BIGINT` makes it an `Int64`. The schema assertion in the test catches it
   either way.
+
 - `.pl(lazy=True)` hands the result to polars as a `LazyFrame`, to continue a lazy pipeline.
 
 A test passes `duckdb.connect()` — an in-memory database — and whatever frame it likes.

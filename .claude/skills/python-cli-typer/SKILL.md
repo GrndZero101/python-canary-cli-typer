@@ -29,6 +29,7 @@ a command that calls an API, start from `reference/status.py` instead — the ne
      `typer.Exit(1)` on a runtime failure. Nothing else. A positional argument is
      `names: Annotated[list[str], typer.Argument(help="...")]`, with no default; one that must be
      validated or is not a string: "Recipe: a validated argument".
+
 2. **Register it in `src/<package>/cli.py`**, beside `about`:
 
    ```python
@@ -37,10 +38,28 @@ a command that calls an API, start from `reference/status.py` instead — the ne
    app.command("status")(status_command)
    ```
 
-   By reference, never as a nested `typer.Typer`, so the command stays one word.
+   By reference, never as a nested `typer.Typer`, so the command stays one word. A command that
+   needs an argument is registered as the app itself is, so a bare `tool <name>` is a request for
+   help, not a usage error, and its help ends in examples:
+
+   ```python
+   app.command("probe", no_args_is_help=True, epilog=PROBE_EXAMPLES)(probe_command)
+   ```
+
+   The epilog is rich markup, a `[bold]Examples[/bold]` heading then one `tool probe ...` line per
+   use with a `[dim]# why[/dim]` comment, **separated by blank lines**: rich joins adjacent lines
+   into one paragraph.
+
 3. **Write `tests/test_<name>.py`** in two halves, as `test_about.py` has: the plain functions with
    injected dependencies, then end to end through `main([...])`, asserting the exit code, stdout
-   (`json.loads` it for `-o json`) and stderr separately.
+   (`json.loads` it for `-o json`) and stderr separately. Helpers that several test modules share
+   go in `tests/<area>/support.py`, imported as `from tests.<area>.support import ...`; `pythonpath`
+   has `.`, so pytest and ty both resolve it. Never import them from a `conftest.py`, since every
+   one is the module `conftest` and they clash, and never name a helper class `Test...`: pytest
+   collects it from every module that imports it, and `filterwarnings = ["error"]` turns that
+   warning into a failure. A test server closes its listening socket, or the
+   `PytestUnraisableExceptionWarning` fails the run the same way.
+
 4. **Check:** `uv run pytest`, then `prek run --all-files`.
 
 ## Recipe: call an HTTP API
@@ -77,16 +96,19 @@ client is a parameter with a default, never a module-level singleton.
 
 For any value that is not a plain `str`, `int` or `Path` — an amount, a `BASE/QUOTE` pair, a URL —
 parse it in a function typer calls, so a bad value is typer's own usage error (exit 2, "Invalid
-value for 'AMOUNT': ...") before the command body runs. `reference/status.py` has `parse_url`.
+value for 'AMOUNT': ...") before the command body runs. `reference/status.py` has `http_url`.
 
-1. **Write `parse_<thing>(raw: str) -> <Type>`** in the command's module. It returns the parsed
-   value or raises `typer.BadParameter` naming the value and the expected form; for a `Decimal`,
-   `raise typer.BadParameter(msg) from exc` on `InvalidOperation`.
-2. **Declare it**, typed as what the parser returns, with a metavar for the help:
+1. **Write `<what_it_accepts>(raw: str) -> <Type>`** in the command's module: `http_url`,
+   `csv_file`, `host_or_url`. The help shows the function's name as the argument's type, so
+   `URL <http_url>` tells the user something where `URL <parse_url>` reads as internals. It
+   returns the parsed value or raises `typer.BadParameter` naming the value and the expected form;
+   for a `Decimal`, `raise typer.BadParameter(msg) from exc` on `InvalidOperation`.
+
+2. **Declare it**, typed as what the parser returns, with a metavar for the usage line:
 
    ```python
-   amount: Annotated[Decimal, typer.Argument(parser=parse_amount, metavar="AMOUNT")]
-   margin: Annotated[Decimal, typer.Option("--margin", "-m", parser=parse_amount)] = Decimal(0)
+   amount: Annotated[Decimal, typer.Argument(parser=decimal_amount, metavar="AMOUNT")]
+   margin: Annotated[Decimal, typer.Option("--margin", "-m", parser=decimal_amount)] = Decimal(0)
    ```
 
 3. **Test both halves**, as `test_status.py` does: the parser directly, with each malformed form
@@ -106,8 +128,10 @@ are done:
 1. **`src/<package>/config.py`** — add the field to `Settings` with a default, *and* to
    `_Overrides`.
 2. **Same file** — a per-command option: add a keyword to `load_settings`,
-   `<field>: <type> | None = None`. A global option, one that goes before the command: add a field
-   to `GlobalOptions` instead. Either way, copy it into `given` when it is not `None`.
+   `<field>: <type> | None = None`, and copy it into `given` there when it is not `None`. A global
+   option, one that goes before the command: add a field to `GlobalOptions` instead, and copy it in
+   `_global_overrides`. The two are separate functions so neither passes the complexity limit as
+   settings accumulate; when one does, split it the same way, never raise the limit.
 3. **`src/<package>/options.py`** — declare the option alias with a `None` default and
    `(env: {env_var('<field>')})` in its help. A boolean needs both halves: `--x/--no-x`.
 4. **Put the option where it is parsed.** Per-command: on each command that uses it, passed to
@@ -142,9 +166,52 @@ Send it in a header, never the query string: the client logs every URL at debug.
 `token`, `password`, `secret`, `api_key` or `private_key` that is not `SecretStr` fails
 `tests/test_config.py`. Why: `reference/configuration.md`.
 
+## Recipe: add a file-only setting
+
+A setting too structured for a flag or a variable: a mapping of named profiles, a list of rules.
+It lives in the config file only, under its own key, and is validated with every other setting:
+
+```yaml
+profiles:
+  home: {path: ~/data/home, format: csv}
+```
+
+1. **`src/<package>/config.py`** — model the shape as a frozen pydantic model, add the field to
+   `Settings` with an empty default (`profiles: dict[str, Profile] = Field(default_factory=dict)`),
+   and name it in `FILE_ONLY_FIELDS`. Not in `_Overrides`, `load_settings` or `options.py`.
+
+That exempts it from the flag steps of the wiring tests, and a validation error then names the key
+inside the file that failed (`profiles.home.format=...`) rather than a flag it does not have. Test
+it as `tests/test_config_file.py` tests the file: write YAML under `tmp_path`, pass `--config`. A
+scalar a user may want to override for one run is an ordinary setting, flag and all, even when it
+usually lives in the file.
+
+## Recipe: open a file in the user's editor
+
+typer 0.27's vendored click has no `click.edit()`. Copy the vetted replacement, which honours
+`$VISUAL` and `$EDITOR` with arguments (`code --wait`), quoted Windows paths and `.cmd` launchers,
+and never runs a shell:
+
+```bash
+cp .claude/skills/python-cli-typer/reference/editor.py src/<package>/
+cp .claude/skills/python-cli-typer/reference/test_editor.py tests/
+```
+
+The command calls `edit_file(path, editor_command())`, catches `EditorError` as a runtime failure
+(exit 1, the message names the variable to set), and validates the file after the editor closes.
+A command whose job is to create or repair the config file must run while that file is broken, so
+the app callback must not load settings before it: "A command that repairs the config file" in
+`reference/configuration.md`.
+
 ## Rules every command follows
 
-- **`Annotated` for every typer parameter**, never `= typer.Option(...)` defaults. `reference/typer.md`.
+- **`Annotated` for every typer parameter**, never `= typer.Option(...)` defaults.
+  `reference/typer.md`.
+- **A command with more flags than the argument limit** (5) keeps one parameter per flag, as typer
+  requires; never bundle them into a dict or a dataclass to dodge the count. Make every option
+  keyword-only after `*`, which also clears the positional-argument rule, and put
+  `# ruff: ignore[too-many-arguments]` on the `def` line. A long list of flags on one command is a
+  hint to split it in two, so look at that first.
 - **Every command that emits data takes `--output`/`-o`**, declared per command with
   `OutputOption`, not on the callback. The format never changes because stdout is a pipe.
   `reference/output.md`.
@@ -154,9 +221,12 @@ Send it in a header, never the query string: the client logs every URL at debug.
   captured stderr; `caplog` sees nothing. `reference/logging.md`.
 - **`main` returns an exit code** through `run_app`; never `sys.exit` below the `__main__` block,
   and never `import click` — typer 0.27 vendors it. `reference/typer.md`.
-- **A runtime failure names its cause.** In the `except` that exits, put the exception in the
-  stderr message and log it, as `status.py` does: `logger.opt(exception=exc).debug(...)`, then
-  `raise typer.Exit(1) from exc`. typer never prints an exit's cause, so `from exc` alone hides it.
+- **A runtime failure names its cause and what to try.** In the `except` that exits, log it, print
+  it with `print_error(message, hint=...)` from `output.py` and raise, as python-data's
+  `summary.py` does: `logger.opt(exception=exc).debug(...)`, `print_error(f"could not ...: {exc}",
+  hint="the file needs ...")`, then `raise typer.Exit(1) from exc`. typer never prints an exit's
+  cause, so `from exc` alone hides it. `print_error` is typer's red panel at a terminal and whole
+  `Error:`/`Hint:` lines in a pipe; never `sys.stderr.write` an error. `reference/output.md`.
 - **pydantic `BaseModel` at the edges** (API responses, output shapes), dataclasses inside.
   `reference/models.md`.
 
@@ -170,8 +240,9 @@ anything else with `uv add` when the first command needs it: `httpx`, `prompt_to
 |---|---|
 | `reference/status.py`, `reference/test_status.py` | writing a command that calls an API — copy them |
 | `reference/http_client.py`, `reference/test_http_client.py` | any HTTP at all — copy them |
+| `reference/editor.py`, `reference/test_editor.py` | opening a file in `$EDITOR` — copy them |
 | `reference/httpx.md` | testing code that takes a client; pagination; error handling |
-| `reference/configuration.md` | a setting behaves unexpectedly, or before changing `config.py` |
+| `reference/configuration.md` | a setting behaves unexpectedly, before changing `config.py`, a command that edits the config file, or a per-project config file |
 | `reference/output.md` | adding an output format, or anything decorative |
 | `reference/typer.md` | typer surprises you, or before changing `cli.py` |
 | `reference/logging.md` | asserting on logs, or routing a library's logging |
