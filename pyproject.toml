@@ -21,8 +21,11 @@ dependencies = [
 [project.scripts]
 tdf-cli = "python_canary_cli_typer.cli:main"
 
+# uv asks for an upper bound here and warns on every build once uv itself passes it, so the bound
+# moves up with each uv minor release. The generation tests fail when the uv running them is outside
+# it, which is the signal to raise both numbers.
 [build-system]
-requires = ["uv_build>=0.12.21,<0.13.0"]
+requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
@@ -58,6 +61,7 @@ exclude = [".venv", "node_modules"]
 [tool.rumdl.MD013]
 code_blocks = false  # never wrap code
 tables = false
+reflow = true         # rumdl fmt wraps a long line, rather than only reporting it
 
 # ---------------------------------------------------------------------------
 # ty — replaces mypy
@@ -71,7 +75,7 @@ extra-paths = ["tools"]
 
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
-addopts = "-x -q --tb=short"
+addopts = "-x --tb=short"
 # Named one by one rather than `strict = true`, which also adopts every strictness option a later
 # pytest adds: the same reason ruff's preview rules are listed by code above.
 strict_config = true                # a typo in this section is an error, not a silent no-op

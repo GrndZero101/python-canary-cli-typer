@@ -30,13 +30,29 @@ by lint config and a `prek` gate — not just documented and hoped for.
 - **`.claude/skills/`** — the conventions for this stack, loaded by an agent when they apply:
   `python-cli-typer` for commands and settings, and `python-data` and `python-tui` for a
   command that crunches files or draws a full-screen interface.
-- **`.debugmcp.json`** — debugger adapters for an agent driving [DebugMCP](https://github.com/microsoft/DebugMCP).
+- **`.debugmcp.json`** — debugger adapters for an agent driving
+  [DebugMCP](https://github.com/microsoft/DebugMCP).
 - **`CLAUDE.md`** — the full rule set: structure, debuggability, agent-friendliness, portability,
   branching, and commit conventions, plus a table of exactly what is enforced by what.
 
 ## Setup
 
-The template's generation tasks already ran these. Repeat them only on a fresh clone:
+Once per machine: git, [uv](https://docs.astral.sh/uv/getting-started/installation/), and prek as
+a uv tool.
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh     # Linux, macOS or WSL; then open a new shell
+uv tool install --upgrade prek       # installs it, or upgrades one already there
+```
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"   # Windows
+# open a new terminal, so uv is on PATH
+uv tool install --upgrade prek       # installs it, or upgrades one already there
+```
+
+The template's generation tasks already ran these. Repeat them only on a fresh clone, the same on
+every OS:
 
 ```bash
 uv sync
@@ -111,11 +127,21 @@ platform; otherwise at `~/.config/tdf-cli/config.yaml` on Linux and macOS, and
 The docstring of `config.py` says how to add a setting. An invalid value from any source exits 2
 with a message naming the flag, the variable and the config file.
 
-Shell completion is emitted rather than installed:
+Shell completion is emitted rather than installed. zsh, written once to a file on its `fpath`:
 
 ```bash
 _TDF_CLI_COMPLETE=source_zsh tdf-cli > "${ZDOTDIR:-$HOME}/completions/_tdf-cli"
 ```
+
+PowerShell, a line in `$PROFILE`. The `Remove-Item` matters: the variable would otherwise stay set
+for the session, and every later `tdf-cli` would print the script instead of running:
+
+```powershell
+$env:_TDF_CLI_COMPLETE = 'source_powershell'; tdf-cli | Out-String | Invoke-Expression; Remove-Item Env:_TDF_CLI_COMPLETE
+```
+
+`source_fish` and `source_bash` work the same way. On Windows, generating the bash script runs
+`bash`, which is usually WSL's launcher: slow, and it answers for WSL's bash, not Git Bash's.
 
 ## Installing it
 
@@ -154,8 +180,10 @@ uv run python tools/finish_branch.py "chore(release): bump to $(uv version --sho
 git tag "v$(uv version --short)" && git push origin main --tags
 ```
 
-An editable install reports the version it was installed at until it is reinstalled with
-`uv tool install --editable . --reinstall`; its code, unlike its version, is always current.
+An editable install reports the version it was installed at, and lacks any dependency added since,
+failing with `ModuleNotFoundError`, until it is reinstalled with
+`uv tool install --editable . --reinstall`; its code, unlike its version and its dependencies, is
+always current.
 
 ## Updating from the template
 
@@ -181,7 +209,9 @@ Do not delete either answers file: `copier update` reads it to know what you ans
 `--trust` is required because the template declares `_tasks`. They run on the first copy only, so
 an update runs none of them, but copier asks for the flag anyway and exits 4 without it. An agent
 can run the update with `--defaults`, since it cannot answer copier's prompts; a new question then
-takes the template's default, so check `git diff` on both answers files. `uv sync` comes before any
+takes the template's default, so check `git diff` on both answers files. On Windows, `--defaults`
+is needed from Git Bash or any other shell that is not a real console: copier's prompts crash there
+with `NoConsoleScreenBufferError`. `uv sync` comes before any
 check, so a dependency the template dropped is gone from `.venv` too. Conflicts, new questions and
 pinning a version:
 [Keeping it in sync](https://github.com/GrndZero101/python-template-cli-typer#keeping-it-in-sync-with-the-template).
