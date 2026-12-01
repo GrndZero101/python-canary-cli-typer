@@ -11,10 +11,12 @@ It has the shape every command here should have, the same as the scaffold's `abo
 - `probe` and `probe_all` do the work. They take the client as a parameter, so a test passes one
   backed by `httpx.MockTransport`, and a debugger can call them with literal arguments.
 - `build_status_table` and `emit_status` render; JSON is written straight to stdout.
-- `status_command` only resolves settings, builds the client, delegates and picks the exit code.
+- `status_command` only resolves settings, builds the client, delegates and raises on failure.
 
-A URL that cannot be reached is part of the result, not a crash: the table says so and the
-command exits 1, so `tool status ... && deploy` stops.
+A URL that cannot be reached is part of the result, not a crash. When some fail, every result
+still goes to stdout and the command exits 3, `PARTIAL`; when all fail there is nothing worth
+printing, so stdout stays empty, stderr names each failure and the command exits 1. Either way
+`tool status ... && deploy` stops.
 """
 
 import sys
@@ -27,12 +29,12 @@ from pydantic import BaseModel, TypeAdapter
 from rich.table import Table
 
 from .config import load_settings
+from .errors import PARTIAL, CliError
 from .http_client import build_client
 from .options import OutputOption, global_options
 from .output import OutputFormat, out
 
 FIRST_ERROR_STATUS = 400
-RUNTIME_FAILURE = 1
 URL_SCHEMES = ("http://", "https://")
 
 
@@ -71,7 +73,7 @@ def probe_all(client: httpx.Client, urls: list[str]) -> list[Probe]:
     """Probe each URL in turn. Sequential on purpose: see the concurrency reference to fan out."""
     results: list[Probe] = []
     for url in urls:
-        results.append(probe(client, url))  # noqa: PERF401 — one breakpoint per URL
+        results.append(probe(client, url))  # one breakpoint per URL
     return results
 
 
@@ -86,6 +88,15 @@ def build_status_table(probes: list[Probe]) -> Table:
         verdict = "ok" if result.ok else (result.error or "failed")
         table.add_row(result.url, status, verdict)
     return table
+
+
+def describe_failures(probes: list[Probe]) -> str:
+    """Return each failed URL with what went wrong, e.g. `https://x/ (404)`, joined by `; `."""
+    parts: list[str] = []
+    for result in probes:
+        if not result.ok:
+            parts.append(f"{result.url} ({result.error or result.status})")
+    return "; ".join(parts)
 
 
 def emit_status(probes: list[Probe], fmt: OutputFormat) -> None:
@@ -109,6 +120,11 @@ def status_command(
     settings = load_settings(global_options(ctx), output=output)
     with build_client() as client:
         probes = probe_all(client, urls)
+    failed = [result for result in probes if not result.ok]
+    if len(failed) == len(probes):
+        msg = f"no URL answered: {describe_failures(probes)}"
+        raise CliError(msg, hint="check the URLs and the network; -v logs each request")
     emit_status(probes, settings.output)
-    if not all(result.ok for result in probes):
-        raise typer.Exit(RUNTIME_FAILURE)
+    if failed:
+        msg = f"{len(failed)} of {len(probes)} URLs failed: {describe_failures(probes)}"
+        raise CliError(msg, exit_code=PARTIAL)

@@ -59,9 +59,10 @@ per service. Then:
   CLAUDE.md's "name intermediate values" rule, and here it is free.
 - **Sort after every `group_by`.** Its output order is not guaranteed, so an unsorted result is a
   test that passes until it does not.
-- **A bad file is a runtime failure, exit 1**: catch `pl.exceptions.PolarsError` in the command,
-  name the file and the cause on stderr, as `summary_command` does. A bad *argument* — a missing
-  file, the wrong extension — is a usage error from the argument's parser, exit 2.
+- **A bad file is a runtime failure, exit 1**: catch `pl.exceptions.PolarsError` in the command and
+  raise `CliError` from it, naming the file and the cause, as `summary_command` does. A bad
+  *argument* — a missing file, the wrong extension — is a usage error from the argument's parser,
+  exit 2.
 - **Inputs are parameters.** Pass the `Path`, the connection, the cutoff date; never a module-level
   connection or path. Then a function re-runs from a breakpoint against a fixture file.
 

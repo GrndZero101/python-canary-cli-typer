@@ -4,7 +4,7 @@
 # (an agent's, or Git Bash on Windows) needs. Do not delete it, and do not edit it by hand — copier
 # overwrites it on every update. The use case's answers are in .copier-answers.yml, which a plain
 # `copier update --trust` reads.
-_commit: da66891
+_commit: ca76f7a
 _src_path: gh:GrndZero101/python-template-base
 author_email: 53392540+GrndZero101@users.noreply.github.com
 author_name: Timothy Longbottom

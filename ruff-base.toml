@@ -59,6 +59,10 @@ ignore = [
     "single-line-implicit-string-concatenation",
     # redundant with EM (which already forces messages out of the raise)
     "raise-vanilla-args",
+    # PERF401 and PERF403 turn a loop that appends into a comprehension. CLAUDE.md's "Name
+    # intermediate values" asks for the loop where there is logic worth inspecting (D24).
+    "manual-list-comprehension",
+    "manual-dict-comprehension",
 ]
 # Reported, never auto-removed. The edit-time gate runs `--fix` after every save, so an import
 # added one edit ahead of its first use would be deleted before that use lands.

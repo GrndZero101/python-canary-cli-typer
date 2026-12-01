@@ -22,10 +22,8 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.widgets import DataTable, Footer, Input
 
-from .output import print_error
+from .errors import CliError
 from .rows import Row, RowTable, matching_rows, read_rows
-
-RUNTIME_FAILURE = 1
 
 
 class BrowseApp(App[None]):
@@ -95,8 +93,7 @@ def browse_command(
     try:
         source = read_rows(path)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
-        logger.opt(exception=exc).debug("could not read {}", path)
-        print_error(f"could not read {path}: {exc}", hint="it needs a header row and UTF-8 text")
-        raise typer.Exit(RUNTIME_FAILURE) from exc
+        msg = f"could not read {path}: {exc}"
+        raise CliError(msg, hint="it needs a header row and UTF-8 text") from exc
     logger.debug("browsing {} rows from {}", len(source.rows), path)
     run_screen(source)

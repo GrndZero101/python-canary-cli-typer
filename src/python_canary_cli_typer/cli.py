@@ -18,17 +18,17 @@ Why the script is never `cli`: .claude/skills/python-cli-typer/reference/typer.m
 import sys
 
 import typer
+from loguru import logger
 from typer.completion import completion_init
 
 from .about import about_command
-from .config import PROG_NAME, GlobalOptions, SettingsError, load_settings
+from .config import PROG_NAME, GlobalOptions, load_settings
+from .errors import CliError
 from .logging_setup import configure_logging
 from .options import ConfigOption, VerboseOption, VersionOption
 from .output import print_error
 from .typer_entrypoint import run_app
 from .weather import weather
-
-USAGE_ERROR = 2
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 app.command("about")(about_command)
@@ -52,15 +52,22 @@ def configure(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point. Returns an exit code; never calls sys.exit itself."""
+    """Entry point. Returns an exit code; never calls sys.exit itself.
+
+    A command fails by raising `CliError` (`errors.py`); this is the one place that reports it.
+    """
     # With add_completion=False typer never registers its shells, so `source_<shell>` would answer
     # "Shell <shell> not supported" for every shell. Registering them is idempotent.
     completion_init()
+    # Until the callback reconfigures it, loguru's default sink would print every debug line.
+    configure_logging()
     try:
         return run_app(app, argv, prog_name=PROG_NAME)
-    except SettingsError as exc:
-        print_error(str(exc))
-        return USAGE_ERROR
+    except CliError as exc:
+        # The traceback, and the cause it was raised from, are shown with -v.
+        logger.opt(exception=exc).debug("{} failed", PROG_NAME)
+        print_error(exc.message, hint=exc.hint)
+        return exc.exit_code
 
 
 if __name__ == "__main__":

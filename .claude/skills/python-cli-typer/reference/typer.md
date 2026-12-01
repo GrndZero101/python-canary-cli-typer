@@ -41,17 +41,25 @@ plain annotated function you can call with literal arguments.
 
 `app()` calls `sys.exit` itself, which breaks the contract in **python-cli**. The scaffold's
 `typer_entrypoint.run_app` calls it with `standalone_mode=False`, so typer **returns** instead, and
-translates usage errors into exit codes. `cli.main` wraps it — use it as it is:
+translates usage errors into exit codes. `cli.main` wraps it, and is the one place a command's
+`CliError` is reported — use it as it is:
 
 ```python
 def main(argv: list[str] | None = None) -> int:
     """Entry point. Returns an exit code; never calls sys.exit itself."""
+    completion_init()
+    configure_logging()
     try:
         return run_app(app, argv, prog_name=PROG_NAME)
-    except SettingsError as exc:
-        sys.stderr.write(f"Error: {exc}\n")
-        return USAGE_ERROR
+    except CliError as exc:
+        logger.opt(exception=exc).debug("{} failed", PROG_NAME)
+        print_error(exc.message, hint=exc.hint)
+        return exc.exit_code
 ```
+
+With `standalone_mode=False` typer lets through every exception but its own, so a `CliError`
+raised in a command or in the callback reaches this `except`. `SettingsError` is a `CliError` with
+exit 2.
 
 Do not `import click` to catch its exceptions yourself. typer 0.27 vendors its own fork as
 `typer._click`, the `click` package is not installed, and ty rejects the import. `run_app` is the
@@ -72,7 +80,8 @@ it silently runs with all defaults, which for a deploy tool is a live incident.
 
 `no_args_is_help` exits **2**. A bare invocation is a request for help, not a usage error, so
 translate it to **0** in `main`; keep 2 for an unknown flag or subcommand. Also set
-`no_args_is_help=True` on every sub-group.
+`no_args_is_help=True` on every group added with `app.add_typer` (SKILL.md, "Recipe: a command
+group"); `run_app` translates a bare group's exit the same way.
 
 A command missing a required argument is different: that **is** a usage error. `run_app` prints the
 command's full help rather than click's terse one-liner, but to **stderr** and with exit **2**, so

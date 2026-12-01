@@ -97,7 +97,8 @@ A theme sets colours only. Borders, a patterned background and shadows are CSS a
   A handler that does not need its event omits the parameter; Textual allows it, and the gate's
   unused-argument rule then has nothing to report.
 - **Read and validate before `run()`.** A missing or malformed input is an ordinary CLI error,
-  exit 1 on stderr, as `browse_command` does — not an exception inside a screen.
+  a `CliError` raised before the app starts, as `browse_command` does — not an exception inside a
+  screen.
 - **Nothing writes to the terminal while the app runs.** Textual redirects `sys.stdout` and
   `sys.stderr`, but loguru's sink holds the real stderr, so a loguru call from a handler draws over
   the screen. Inside the app use `self.log(...)`; loguru before `run()` and after it is fine.
