@@ -21,7 +21,7 @@
       "type": "debugpy",
       "request": "launch",
       "module": "pytest",
-      "args": ["${file}", "-vv", "--no-header", "-p", "no:cacheprovider"],
+      "args": ["${file}", "-n", "0", "-vv", "--no-header", "-p", "no:cacheprovider"],
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}",
       "justMyCode": false
@@ -31,7 +31,7 @@
       "type": "debugpy",
       "request": "launch",
       "module": "pytest",
-      "args": ["-vv", "--no-header"],
+      "args": ["-n", "0", "-vv", "--no-header"],
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}",
       "justMyCode": false

@@ -25,8 +25,8 @@ a command that calls an API, start from `reference/status.py` instead — the ne
      parameter, so a test or a debugger can call them with literal arguments;
    - a renderer: a rich table for `table`, `sys.stdout.write` of JSON for `json`;
    - `<name>_command(ctx: typer.Context, ..., output: OutputOption = None) -> None`, which calls
-     `load_settings(global_options(ctx), output=output)`, delegates, and raises
-     `typer.Exit(1)` on a runtime failure. Nothing else. A positional argument is
+     `load_settings(global_options(ctx), output=output)`, delegates, and raises `CliError` on a
+     runtime failure. Nothing else. A positional argument is
      `names: Annotated[list[str], typer.Argument(help="...")]`, with no default; one that must be
      validated or is not a string: "Recipe: a validated argument".
 
@@ -38,9 +38,9 @@ a command that calls an API, start from `reference/status.py` instead — the ne
    app.command("status")(status_command)
    ```
 
-   By reference, never as a nested `typer.Typer`, so the command stays one word. A command that
-   needs an argument is registered as the app itself is, so a bare `tool <name>` is a request for
-   help, not a usage error, and its help ends in examples:
+   By reference, and one word: a noun with verbs of its own is a group, "Recipe: a command
+   group". A command that needs an argument is registered as the app itself is, so a bare
+   `tool <name>` is a request for help, not a usage error, and its help ends in examples:
 
    ```python
    app.command("probe", no_args_is_help=True, epilog=PROBE_EXAMPLES)(probe_command)
@@ -61,6 +61,48 @@ a command that calls an API, start from `reference/status.py` instead — the ne
    `PytestUnraisableExceptionWarning` fails the run the same way.
 
 4. **Check:** `uv run pytest`, then `prek run --all-files`.
+
+## Recipe: a command group
+
+A command is one word by default. A group is right when a noun has several verbs of its own —
+`tool remote list`, `tool remote add`, `tool remote remove` — and wrong for one verb, which stays
+`tool sync`.
+
+1. **Write `src/<package>/<group>.py`** holding the group and its commands, each command built as
+   in the first recipe:
+
+   ```python
+   remote_app = typer.Typer(no_args_is_help=True, help="The remotes this tool syncs with.")
+
+
+   def remote_list_command(ctx: typer.Context, output: OutputOption = None) -> None:
+       """List the remotes."""
+   ```
+
+   `no_args_is_help=True` makes a bare `tool remote` show the group's help and exit 0; `help=` is
+   its line in `tool --help`. Name each command `<group>_<verb>_command`, since a `list_command`
+   from two groups would clash in `cli.py`.
+
+2. **Register it in `src/<package>/cli.py`**, the group and then each command, by reference:
+
+   ```python
+   from .remote import remote_add_command, remote_app, remote_list_command
+   ...
+   app.add_typer(remote_app, name="remote")
+   remote_app.command("list")(remote_list_command)
+   remote_app.command("add", no_args_is_help=True)(remote_add_command)
+   ```
+
+   So `cli.py` stays the one list of every command, and a group whose commands outgrow one module
+   imports the rest from a second one and registers them here the same way. A `commands/` package
+   is the project's choice once the modules are many.
+
+3. **Test it** as the first recipe does, through `main(["remote", "list"])`, plus the bare
+   `main(["remote"])`, which returns 0.
+
+A group whose job is to create or repair the config file, such as `tool config init|edit`, must run
+while that file is broken: its name goes in `WITHOUT_CONFIG_FILE`, "A command that repairs the
+config file" in `reference/configuration.md`.
 
 ## Recipe: call an HTTP API
 
@@ -197,7 +239,7 @@ cp .claude/skills/python-cli-typer/reference/editor.py src/<package>/
 cp .claude/skills/python-cli-typer/reference/test_editor.py tests/
 ```
 
-The command calls `edit_file(path, editor_command())`, catches `EditorError` as a runtime failure
+The command calls `edit_file(path, editor_command())`, raises `CliError` from an `EditorError`
 (exit 1, the message names the variable to set), and validates the file after the editor closes.
 A command whose job is to create or repair the config file must run while that file is broken, so
 the app callback must not load settings before it: "A command that repairs the config file" in
@@ -221,12 +263,13 @@ the app callback must not load settings before it: "A command that repairs the c
   captured stderr; `caplog` sees nothing. `reference/logging.md`.
 - **`main` returns an exit code** through `run_app`; never `sys.exit` below the `__main__` block,
   and never `import click` — typer 0.27 vendors it. `reference/typer.md`.
-- **A runtime failure names its cause and what to try.** In the `except` that exits, log it, print
-  it with `print_error(message, hint=...)` from `output.py` and raise, as python-data's
-  `summary.py` does: `logger.opt(exception=exc).debug(...)`, `print_error(f"could not ...: {exc}",
-  hint="the file needs ...")`, then `raise typer.Exit(1) from exc`. typer never prints an exit's
-  cause, so `from exc` alone hides it. `print_error` is typer's red panel at a terminal and whole
-  `Error:`/`Hint:` lines in a pipe; never `sys.stderr.write` an error. `reference/output.md`.
+- **A runtime failure raises `CliError`, naming its cause and what to try**:
+  `raise CliError(f"could not read {path}: {exc}", hint="it needs a header row") from exc`, as
+  python-data's `summary.py` does. `main` is the one place that reports it: the cause at debug,
+  the message and hint through `print_error`, and the exit code returned. A command never picks
+  an exit code itself, never raises `typer.Exit` for a failure and never calls `print_error`. The
+  codes are in `errors.py`: `exit_code=PARTIAL` (3) when some of the work succeeded and stdout
+  holds that part; the default, `FAILURE` (1), leaves stdout empty. `reference/output.md`.
 - **pydantic `BaseModel` at the edges** (API responses, output shapes), dataclasses inside.
   `reference/models.md`.
 

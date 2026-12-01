@@ -34,7 +34,7 @@ argument — and an absent flag must not arrive at all. Hence:
   help text instead, built from `env_var(field)` so it cannot drift. Write it `(env: NAME)`: typer
   renders help as rich markup, and `[env var: NAME]` is taken for a style tag and vanishes.
 - **A validation failure exits 2** with a message naming the value, the flag *and* the variable,
-  because the caller may have set either. `cli.main` maps `SettingsError` to that.
+  because the caller may have set either. `SettingsError` is a `CliError` with that code.
 - **No `.env` file by default.** A stray `.env` in the working directory would change a test's
   outcome. Opt in with `env_file=".env"` when the tool genuinely needs it.
 - **Tests clear the prefix.** The scaffold's `conftest.py` deletes every `<PREFIX>_*` variable

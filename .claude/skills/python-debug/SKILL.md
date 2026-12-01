@@ -24,7 +24,9 @@ claude mcp add --scope user debugmcp-cli -- debugmcp serve --stdio
 ```
 
 On native Windows, wrap the command: `claude mcp add --scope user debugmcp-cli -- cmd /c debugmcp
-serve --stdio`. Restart Claude Code afterwards.
+serve --stdio`, from PowerShell or `cmd`. Git Bash, the shell behind Claude Code's Bash tool,
+rewrites `/c` to `C:/`, and the entry then opens an interactive `cmd` instead of the server;
+there, write `//c`. Restart Claude Code afterwards.
 
 Register it as **`debugmcp-cli`**, not `debugmcp`. The DebugMCP VS Code extension's server takes
 `debugmcp`, so on a machine with both, one of them silently ends up under some other name. Tool
@@ -57,6 +59,11 @@ outside a `src/` package — runs by path, as `python <file>` would.
 `python` adapter runs the file with none. A CLI entry point therefore prints its help and exits. To
 stop inside a command, debug the **test** that invokes it with the arguments you need, through the
 `pytest` adapter; write that test first if it does not exist.
+
+**Tests run in parallel by default** (`-n auto` in addopts), in xdist worker processes no debugger
+attaches to. The `pytest` adapter and the VS Code pytest launches pass `-n 0` to keep them
+in-process; so must any pytest you run by hand to stop in, `--pdb` included:
+`uv run pytest -n 0 --pdb <test file>`.
 
 Always pass `workingDirectory` as the **project root**. The CLI reads `.debugmcp.json` from that
 directory and resolves `${workspaceFolder}` to it, so a subdirectory finds no adapters and a wrong

@@ -16,13 +16,12 @@ async def map_limited(
     if concurrency == 1:
         results: list[R] = []
         for item in items:
-            results.append(await call(item))  # noqa: PERF401
+            results.append(await call(item))
         return results
     return await _map_concurrent(items, call, limit=concurrency)
 ```
 
-The explicit loop is the point, so `PERF401` gets suppressed here rather than obeyed. Why `N=1` must
-be a separate path:
+The explicit loop is the point. Why `N=1` must be a separate path:
 
 - A semaphore of 1 still interleaves task switches, so logs from different items still braid
   together and the order shifts between runs.

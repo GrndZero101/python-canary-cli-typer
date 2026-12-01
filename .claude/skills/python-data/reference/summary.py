@@ -14,7 +14,7 @@ the shape every command here has:
   each stage a name, collected once. Both are plain functions over polars frames, so a test passes
   a five-row frame and a debugger can call them with literal arguments.
 - `build_summary_table` and `emit_summary` render; JSON is written straight to stdout.
-- `summary_command` only resolves settings, delegates and turns a bad file into exit 1.
+- `summary_command` only resolves settings, delegates and raises `CliError` for a bad file, exit 1.
 """
 
 import sys
@@ -23,14 +23,13 @@ from typing import Annotated
 
 import polars as pl
 import typer
-from loguru import logger
 from rich.table import Table
 
 from .config import load_settings
+from .errors import CliError
 from .options import OutputOption, global_options
-from .output import OutputFormat, out, print_error
+from .output import OutputFormat, out
 
-RUNTIME_FAILURE = 1
 FIRST_SERVER_ERROR = 500
 SUFFIXES = (".csv", ".parquet")
 # The input's shape, declared rather than inferred: inference reads a sample, so one file's integer
@@ -122,10 +121,6 @@ def summary_command(
     try:
         summary = summarize(scan_records(records))
     except pl.exceptions.PolarsError as exc:
-        logger.opt(exception=exc).debug("could not summarize {}", records)
-        print_error(
-            f"could not summarize {records}: {exc}",
-            hint="the file needs service, status and duration_ms columns",
-        )
-        raise typer.Exit(RUNTIME_FAILURE) from exc
+        msg = f"could not summarize {records}: {exc}"
+        raise CliError(msg, hint="the file needs service, status and duration_ms columns") from exc
     emit_summary(summary, settings.output)

@@ -59,7 +59,10 @@ def emit(rows: list[Record], fmt: OutputFormat, console: Console) -> None:
     console.print(_build_table(rows))
 ```
 
-One JSON object or array per invocation. On the error path stdout stays **empty**.
+One JSON object or array per invocation. On the error path stdout stays **empty**, with one
+exception: a partial failure, exit 3 (`PARTIAL` in `errors.py`), writes the part that succeeded
+to stdout and says what failed on stderr, as `reference/status.py` does when some URLs answer.
+When nothing succeeded it is exit 1, and stdout is empty.
 
 ## Two rich consoles — the sharpest edge in this stack
 
@@ -89,11 +92,13 @@ runtime error written with `sys.stderr.write("Error: ...")` beside it looks like
 terminal and prints `Error: ...` and `Hint: ...` as whole lines anywhere else. The lines are never
 wrapped: a path in a log stays copyable, and a test matches `f"Error: {path} ..."` exactly.
 
+A command does not call it. It raises `CliError` from `errors.py`, and `cli.main` logs the cause
+at debug, calls `print_error` with the message and hint, and returns the exit code:
+
 ```python
 except (OSError, UnicodeDecodeError, ValueError) as exc:
-    logger.opt(exception=exc).debug("could not read {}", path)
-    print_error(f"could not read {path}: {exc}", hint="it needs a header row and UTF-8 text")
-    raise typer.Exit(RUNTIME_FAILURE) from exc
+    msg = f"could not read {path}: {exc}"
+    raise CliError(msg, hint="it needs a header row and UTF-8 text") from exc
 ```
 
 The hint says what to try, and it has to be true, so repeat the contract the argument's help

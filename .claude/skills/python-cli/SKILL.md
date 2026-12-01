@@ -52,9 +52,11 @@ Both entry paths must work: `uv run my-tool` and `uv run python -m my_tool.cli`.
 | 0 | success, including a bare invocation that prints help |
 | 1 | runtime failure — network down, file missing, bad response |
 | 2 | usage error — unknown flag, bad argument, invalid setting |
+| 3 | partial failure — some of the work succeeded; stdout holds that part, stderr what failed |
 
-Reserve anything above 2 for conditions a caller would branch on, and document them in the
-module docstring. Do not invent codes nobody scripts against.
+Reserve anything above 3 for conditions a caller would branch on, and document them in the
+module docstring. Do not invent codes nobody scripts against. Declare the codes once, in one
+module, never as a constant in each command's.
 
 ## stdout is data, stderr is diagnostics
 
@@ -82,7 +84,9 @@ the linter. If a module genuinely needs `print`, add a narrow `per-file-ignores`
 module only, never globally.
 
 On the error path stdout must stay **empty**. A consumer doing `ip=$(my-tool ip)` should get an
-empty string and a non-zero status, never a half-written error message.
+empty string and a non-zero status, never a half-written error message. The one exception is a
+partial failure, exit 3: stdout holds the results that succeeded, whole, and stderr says what did
+not. When nothing succeeded, it is exit 1 with stdout empty.
 
 ## Output formats
 

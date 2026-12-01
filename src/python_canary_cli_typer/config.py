@@ -30,6 +30,7 @@ from pydantic_core import ErrorDetails
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from .config_file import ConfigFileError, ConfigFileSource, default_config_path
+from .errors import USAGE, CliError
 from .output import OutputFormat
 
 PROG_NAME = "tdf-cli"
@@ -40,8 +41,15 @@ ENV_PREFIX = "TDF_CLI_"
 FILE_ONLY_FIELDS: tuple[str, ...] = ()
 
 
-class SettingsError(ValueError):
-    """A setting failed validation, or the config file could not be read. The message says where."""
+class SettingsError(CliError):
+    """A setting failed validation, or the config file could not be read. The message says where.
+
+    A usage error, exit 2: the caller set the value, by flag, variable or file.
+    """
+
+    def __init__(self, message: str, *, hint: str | None = None) -> None:
+        """Record the message and hint; the exit code is always `USAGE`."""
+        super().__init__(message, hint=hint, exit_code=USAGE)
 
 
 class _Overrides(TypedDict, total=False):

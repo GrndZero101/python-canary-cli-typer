@@ -15,6 +15,7 @@ import typer
 
 from python_canary_cli_typer import status
 from python_canary_cli_typer.cli import main
+from python_canary_cli_typer.errors import FAILURE, PARTIAL
 from python_canary_cli_typer.http_client import build_client
 from python_canary_cli_typer.status import Probe, http_url, probe, probe_all
 
@@ -101,13 +102,26 @@ def test_json_is_one_array_with_one_object_per_url(capsys: pytest.CaptureFixture
 
 
 @pytest.mark.usefixtures("mocked_network")
-def test_any_failure_exits_1_and_still_reports_every_url(
+def test_some_failed_exits_3_and_still_reports_every_url(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     urls = ["https://up.example.test/", "https://missing.example.test/"]
-    assert main(["status", *urls, "-o", "json"]) == 1
-    statuses = [result["status"] for result in json.loads(capsys.readouterr().out)]
+    assert main(["status", *urls, "-o", "json"]) == PARTIAL
+    captured = capsys.readouterr()
+    statuses = [result["status"] for result in json.loads(captured.out)]
     assert statuses == [200, 404]
+    assert captured.err == "Error: 1 of 2 URLs failed: https://missing.example.test/ (404)\n"
+
+
+@pytest.mark.usefixtures("mocked_network")
+def test_all_failed_exits_1_with_stdout_empty(capsys: pytest.CaptureFixture[str]) -> None:
+    urls = ["https://missing.example.test/", "https://down.example.test/"]
+    assert main(["status", *urls, "-o", "json"]) == FAILURE
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert captured.err.startswith("Error: no URL answered: https://missing.example.test/ (404); ")
+    assert "https://down.example.test/ (ConnectError: connection refused)" in captured.err
+    assert "Hint: check the URLs and the network" in captured.err
 
 
 @pytest.mark.usefixtures("mocked_network")
