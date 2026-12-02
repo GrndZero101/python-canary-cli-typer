@@ -75,6 +75,15 @@ def run_app(
 
     `console` decides only whether stderr is a terminal; a test passes
     `Console(file=io.StringIO(), force_terminal=True)` to see the panel path.
+
+    Args:
+        app: The typer app to invoke.
+        argv: The arguments after the program name, or `None` to read `sys.argv`.
+        prog_name: The name shown in usage and help.
+        console: The console that decides whether errors are drawn as panels.
+
+    Returns:
+        The exit code: 0 on success or a bare invocation, otherwise the error's code.
     """
     try:
         result = app(args=argv, standalone_mode=False, prog_name=prog_name)

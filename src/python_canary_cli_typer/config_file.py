@@ -42,6 +42,15 @@ def default_config_path(
     `$XDG_CONFIG_HOME` wins on every platform when it is absolute, as the XDG spec requires.
     Otherwise `%APPDATA%` on Windows, the roaming profile, so settings follow the user; and
     `~/.config` everywhere else, macOS included, which is where CLI users look.
+
+    Args:
+        app_name: The tool's name, used as the directory under the config base.
+        environ: The environment to read `XDG_CONFIG_HOME` and `APPDATA` from.
+        platform: The `sys.platform` value that picks the Windows rule.
+        home: Returns the user's home directory.
+
+    Returns:
+        The path of the config file, which need not exist.
     """
     xdg = environ.get("XDG_CONFIG_HOME", "")
     if xdg and Path(xdg).is_absolute():
@@ -58,6 +67,16 @@ def read_config_file(settings_cls: type[BaseSettings], path: Path) -> dict[str, 
     """Return the settings in the YAML file at `path`, rejecting any key that is not a setting.
 
     Values are returned as parsed: pydantic validates them with every other source's.
+
+    Args:
+        settings_cls: The settings class whose fields name the allowed keys.
+        path: The YAML file to read.
+
+    Returns:
+        The file's settings, or an empty dict when the file is empty.
+
+    Raises:
+        ConfigFileError: When the file is not valid YAML, is not a mapping or has an unknown key.
     """
     try:
         loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -90,17 +109,37 @@ class ConfigFileSource(PydanticBaseSettingsSource):
     """
 
     def __init__(self, settings_cls: type[BaseSettings], default: Path) -> None:
-        """Read `config` from the earlier sources, falling back to `default`."""
+        """Read `config` from the earlier sources, falling back to `default`.
+
+        Args:
+            settings_cls: The settings class this source feeds.
+            default: The config file path to use when no flag or variable names one.
+        """
         super().__init__(settings_cls)
         self.default = default
 
     def get_field_value(self, field: FieldInfo, field_name: str) -> tuple[Any, str, bool]:
-        """Unused, but abstract: `__call__` reads the whole file at once."""
+        """Unused, but abstract: `__call__` reads the whole file at once.
+
+        Args:
+            field: Unused.
+            field_name: The name of the field, echoed back.
+
+        Returns:
+            A tuple of no value, the field name and `False`.
+        """
         del field
         return None, field_name, False
 
     def __call__(self) -> dict[str, Any]:
-        """Return the file's settings, or none when the default file does not exist."""
+        """Return the file's settings, or none when the default file does not exist.
+
+        Returns:
+            The settings read from the file, or an empty dict.
+
+        Raises:
+            ConfigFileError: When a file named by flag or variable is not a file.
+        """
         given = self.current_state.get(CONFIG_FIELD)
         path = Path(given) if given is not None else self.default
         if path.is_file():

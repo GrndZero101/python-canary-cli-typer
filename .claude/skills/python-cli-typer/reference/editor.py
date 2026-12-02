@@ -34,6 +34,13 @@ def split_command(value: str, platform: str = sys.platform) -> list[str]:
     """Split an editor variable into words, honouring quotes the way the platform's shell does.
 
     Windows paths keep their backslashes: POSIX-style splitting would read them as escapes.
+
+    Args:
+        value: The variable's value.
+        platform: The platform to split for; a test passes one.
+
+    Returns:
+        The words, with a Windows word's surrounding quotes removed.
     """
     if platform != "win32":
         return shlex.split(value)
@@ -42,7 +49,18 @@ def split_command(value: str, platform: str = sys.platform) -> list[str]:
 
 
 def _fallback(platform: str, which: Which) -> list[str]:
-    """Return the editor to use when no variable names one."""
+    """Return the editor to use when no variable names one.
+
+    Args:
+        platform: The platform to choose for.
+        which: Finds a program on PATH; a test passes a stub.
+
+    Returns:
+        The fallback's command words.
+
+    Raises:
+        EditorError: If no fallback editor is on PATH.
+    """
     if platform == "win32":
         return list(WINDOWS_FALLBACK)
     for name in POSIX_FALLBACKS:
@@ -57,7 +75,19 @@ def editor_command(
     platform: str = sys.platform,
     which: Which = shutil.which,
 ) -> list[str]:
-    """Return the editor's command line, without the file, its program resolved on PATH."""
+    """Return the editor's command line, without the file, its program resolved on PATH.
+
+    Args:
+        environ: The environment to read `VISUAL` and `EDITOR` from.
+        platform: The platform to split and fall back for.
+        which: Finds a program on PATH; a test passes a stub.
+
+    Returns:
+        The program's resolved path, then its arguments.
+
+    Raises:
+        EditorError: If the editor's program is not on PATH.
+    """
     words: list[str] = []
     for variable in EDITOR_VARIABLES:
         value = environ.get(variable, "").strip()
@@ -74,13 +104,29 @@ def editor_command(
 
 
 def _run(command: Sequence[str]) -> int:
-    """Run `command` attached to this terminal and return its exit code."""
+    """Run `command` attached to this terminal and return its exit code.
+
+    Args:
+        command: The program and its arguments.
+
+    Returns:
+        The program's exit code.
+    """
     # An argument list with its program resolved on PATH, never a shell string.
     return subprocess.run(command, check=False).returncode  # ruff: ignore[subprocess-without-shell-equals-true]
 
 
 def edit_file(path: Path, command: Sequence[str], run: Runner = _run) -> None:
-    """Open `path` with the editor `command` and wait for the editor to exit."""
+    """Open `path` with the editor `command` and wait for the editor to exit.
+
+    Args:
+        path: The file to edit.
+        command: The editor's command line, as `editor_command` returns it.
+        run: Runs a command and returns its exit code; a test passes a stub.
+
+    Raises:
+        EditorError: If the editor cannot be started or exits with a non-zero status.
+    """
     argv = [*command, str(path)]
     try:
         code = run(argv)

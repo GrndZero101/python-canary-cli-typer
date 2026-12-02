@@ -32,7 +32,13 @@ class CliError(Exception):
     """
 
     def __init__(self, message: str, *, hint: str | None = None, exit_code: int = FAILURE) -> None:
-        """Record the message, the hint and the exit code."""
+        """Record the message, the hint and the exit code.
+
+        Args:
+            message: What failed, naming the value or path involved.
+            hint: What to try, if the fix is knowable.
+            exit_code: The code the process exits with.
+        """
         super().__init__(message)
         self.message = message
         self.hint = hint

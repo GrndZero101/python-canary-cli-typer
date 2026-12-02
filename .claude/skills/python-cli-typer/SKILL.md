@@ -23,12 +23,17 @@ a command that calls an API, start from `reference/status.py` instead — the ne
 1. **Write `src/<package>/<name>.py`** with three layers, as `about.py` has:
    - plain functions that do the work, taking every dependency (client, clock, paths) as a
      parameter, so a test or a debugger can call them with literal arguments;
-   - a renderer: a rich table for `table`, `sys.stdout.write` of JSON for `json`;
+   - `build_<name>_table(result) -> Table`, the table and nothing else;
    - `<name>_command(ctx: typer.Context, ..., output: OutputOption = None) -> None`, which calls
-     `load_settings(global_options(ctx), output=output)`, delegates, and raises `CliError` on a
-     runtime failure. Nothing else. A positional argument is
+     `load_settings(global_options(ctx), output=output)`, delegates, ends in
+     `emit(result, settings.output, build_<name>_table)` and raises `CliError` on a runtime
+     failure. Nothing else. A positional argument is
      `names: Annotated[list[str], typer.Argument(help="...")]`, with no default; one that must be
      validated or is not a string: "Recipe: a validated argument".
+   - docstrings: the plain functions and the table builder carry `Args:`, `Returns:` and
+     `Raises:` sections; the command's docstring is its `--help` and carries none, and when the
+     command raises itself, `# noqa: DOC501` follows its closing quotes. `reference/status.py`
+     shows both.
 
 2. **Register it in `src/<package>/cli.py`**, beside `about`:
 
@@ -257,6 +262,11 @@ the app callback must not load settings before it: "A command that repairs the c
 - **Every command that emits data takes `--output`/`-o`**, declared per command with
   `OutputOption`, not on the callback. The format never changes because stdout is a pipe.
   `reference/output.md`.
+- **`emit` in `output.py` is the one switch between the formats.** A command passes its result
+  and its table builder by name, and never tests `OutputFormat` itself. A result that is not a
+  pydantic model, a list of them or plain values passes `as_data=`, as python-data's `summary.py`
+  passes `pl.DataFrame.to_dicts`. A renderer that outgrows its command module, or that two
+  commands share, moves to `render_<area>.py`.
 - **Data to `out` (stdout), everything else to `err` (stderr)** — the two consoles in `output.py`.
   A progress bar on stdout corrupts the data. `reference/output.md`.
 - **Log with loguru, `{}` placeholders**, never `print`. In tests through `main`, assert on

@@ -55,6 +55,12 @@ def main(argv: list[str] | None = None) -> int:
     """Entry point. Returns an exit code; never calls sys.exit itself.
 
     A command fails by raising `CliError` (`errors.py`); this is the one place that reports it.
+
+    Args:
+        argv: The arguments after the program name, or `None` to read `sys.argv`.
+
+    Returns:
+        The process exit code: 0 on success, or the failing `CliError`'s code.
     """
     # With add_completion=False typer never registers its shells, so `source_<shell>` would answer
     # "Shell <shell> not supported" for every shell. Registering them is idempotent.

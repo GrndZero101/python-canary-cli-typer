@@ -21,7 +21,17 @@ from .output import OutputFormat
 
 
 def global_options(ctx: typer.Context) -> GlobalOptions:
-    """Return the global flags the app callback stored on `ctx`."""
+    """Return the global flags the app callback stored on `ctx`.
+
+    Args:
+        ctx: The typer context of the running command.
+
+    Returns:
+        The `GlobalOptions` the app callback stored.
+
+    Raises:
+        TypeError: When the callback stored none, because the command is not on `cli.app`.
+    """
     if isinstance(ctx.obj, GlobalOptions):
         return ctx.obj
     msg = f"no global options on the context (got {ctx.obj!r}); register commands on cli.app"
@@ -29,7 +39,14 @@ def global_options(ctx: typer.Context) -> GlobalOptions:
 
 
 def show_version(*, value: bool) -> None:
-    """Print the installed version and stop, when `--version` was given."""
+    """Print the installed version and stop, when `--version` was given.
+
+    Args:
+        value: Whether `--version` was given.
+
+    Raises:
+        Exit: After printing the version, to stop before any command runs.
+    """
     if not value:
         return
     sys.stdout.write(f"{PROG_NAME} {metadata.version(DIST_NAME)}\n")

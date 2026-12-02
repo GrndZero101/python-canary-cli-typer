@@ -48,7 +48,12 @@ class SettingsError(CliError):
     """
 
     def __init__(self, message: str, *, hint: str | None = None) -> None:
-        """Record the message and hint; the exit code is always `USAGE`."""
+        """Record the message and hint; the exit code is always `USAGE`.
+
+        Args:
+            message: What failed, naming the value or file involved.
+            hint: What to try, if the fix is knowable.
+        """
         super().__init__(message, hint=hint, exit_code=USAGE)
 
 
@@ -78,14 +83,29 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Read flags, then the environment, then the config file; skip `.env` and secrets dirs."""
+        """Read flags, then the environment, then the config file; skip `.env` and secrets dirs.
+
+        Args:
+            settings_cls: The settings class the sources are for.
+            init_settings: The source of the flags passed to the constructor.
+            env_settings: The source of the environment variables.
+            dotenv_settings: Unused: no `.env` file is read.
+            file_secret_settings: Unused: no secrets directory is read.
+
+        Returns:
+            The sources in priority order: flags, environment, config file.
+        """
         del dotenv_settings, file_secret_settings
         config_file = ConfigFileSource(settings_cls, default=default_config_path(PROG_NAME))
         return init_settings, env_settings, config_file
 
 
 def secret_fields() -> list[str]:
-    """Return the settings typed `SecretStr`, which take no flag and are masked wherever shown."""
+    """Return the settings typed `SecretStr`, which take no flag and are masked wherever shown.
+
+    Returns:
+        The field names, in declaration order.
+    """
     names: list[str] = []
     for name, info in Settings.model_fields.items():
         if info.annotation is SecretStr or SecretStr in get_args(info.annotation):
@@ -94,7 +114,14 @@ def secret_fields() -> list[str]:
 
 
 def env_var(field: str) -> str:
-    """Return the environment variable that sets `field`, e.g. `output` -> `<PREFIX>_OUTPUT`."""
+    """Return the environment variable that sets `field`, e.g. `output` -> `<PREFIX>_OUTPUT`.
+
+    Args:
+        field: The name of a setting.
+
+    Returns:
+        The variable's name: the prefix, then the field name in upper case.
+    """
     return f"{ENV_PREFIX}{field.upper()}"
 
 
@@ -104,6 +131,13 @@ def _describe(error: ErrorDetails, file_only: tuple[str, ...]) -> str:
     A secret's value is masked, and it is offered no flag, since it has none. A setting named in
     `file_only` (the caller passes `FILE_ONLY_FIELDS`) names the key inside it that failed, such as
     `profiles.home.path`.
+
+    Args:
+        error: One entry of a `ValidationError`'s `errors()`.
+        file_only: The names of the settings that can be set in the config file only.
+
+    Returns:
+        One line naming the field, the rejected value, where it can be set and the reason.
     """
     field = str(error["loc"][0]) if error["loc"] else "settings"
     if field in file_only:
@@ -133,6 +167,9 @@ def _global_overrides(options: GlobalOptions) -> _Overrides:
 
     Apart from `load_settings`, which adds the command's own flags, so neither function grows past
     the complexity limit as settings are added.
+
+    Returns:
+        A mapping holding only the global flags that were not `None`.
     """
     given: _Overrides = {}
     verbose = options.verbose
@@ -154,6 +191,16 @@ def load_settings(
     `options` is required, so a command cannot drop the global flags by omission: pass
     `global_options(ctx)`, or `GlobalOptions()` where there is no command line. A keyword or field
     left as `None` was not given and does not override anything.
+
+    Args:
+        options: The global flags as given on the command line.
+        output: The command's own `--output` flag, or `None` when not given.
+
+    Returns:
+        The validated, frozen settings.
+
+    Raises:
+        SettingsError: When a value fails validation or the config file cannot be read.
     """
     given = _global_overrides(options)
     if output is not None:

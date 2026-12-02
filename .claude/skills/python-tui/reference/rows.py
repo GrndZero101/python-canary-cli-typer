@@ -25,7 +25,17 @@ class RowTable:
 
 
 def read_rows(path: Path) -> RowTable:
-    """Read the CSV file at `path`, refusing one with no header or with a ragged row."""
+    """Read the CSV file at `path`, refusing one with no header or with a ragged row.
+
+    Args:
+        path: A UTF-8 CSV file whose first line is the header.
+
+    Returns:
+        The header and every row after it.
+
+    Raises:
+        ValueError: If the file is empty, or a row's width differs from the header's.
+    """
     with path.open(encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle)
         headers = tuple(next(reader, ()))
@@ -41,11 +51,27 @@ def read_rows(path: Path) -> RowTable:
 
 
 def _row_matches(row: Row, needle: str) -> bool:
-    """Return whether any cell of `row` contains `needle`, which is already case-folded."""
+    """Return whether any cell of `row` contains `needle`, which is already case-folded.
+
+    Args:
+        row: The row to test.
+        needle: The case-folded text to look for.
+
+    Returns:
+        True if some cell contains it.
+    """
     return any(needle in cell.casefold() for cell in row)
 
 
 def matching_rows(rows: Iterable[Row], query: str) -> list[Row]:
-    """Return the rows with a cell containing `query`, ignoring case. A blank query matches all."""
+    """Return the rows with a cell containing `query`, ignoring case. A blank query matches all.
+
+    Args:
+        rows: The rows to filter.
+        query: The text to look for; its surrounding space is ignored.
+
+    Returns:
+        The matching rows, in their original order.
+    """
     needle = query.strip().casefold()
     return [row for row in rows if _row_matches(row, needle)]
