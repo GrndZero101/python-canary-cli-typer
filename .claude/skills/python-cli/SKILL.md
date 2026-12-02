@@ -19,7 +19,14 @@ disagree, that skill is the one that has been run against the scaffold; follow i
 
 ```python
 def main(argv: list[str] | None = None) -> int:
-    """Entry point. Returns an exit code; never calls sys.exit itself."""
+    """Run the tool. Returns an exit code; never calls sys.exit itself.
+
+    Args:
+        argv: The arguments, without the program name; None reads `sys.argv`.
+
+    Returns:
+        The process's exit code: 0 on success.
+    """
 ```
 
 Two properties, both load-bearing:

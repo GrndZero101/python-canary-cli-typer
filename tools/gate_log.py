@@ -40,7 +40,14 @@ class Entry:
 
 
 def failed_hooks(output: str) -> tuple[str, ...]:
-    """Return the ids of the hooks prek reported in `output`, in the order it reported them."""
+    """Return the ids of the hooks prek reported in `output`, in the order it reported them.
+
+    Args:
+        output: What prek printed.
+
+    Returns:
+        The hook ids; empty when none failed.
+    """
     return tuple(HOOK_ID_LINE.findall(output))
 
 
@@ -50,7 +57,13 @@ def _utc_now() -> datetime:
 
 
 def record(root: Path, entry: Entry, now: Callable[[], datetime] = _utc_now) -> None:
-    """Append `entry` to `root/.gate.log`, reporting on stderr rather than raising if it cannot."""
+    """Append `entry` to `root/.gate.log`, reporting on stderr rather than raising if it cannot.
+
+    Args:
+        root: The gate root, where the log lives.
+        entry: The gate run to log.
+        now: The clock; replaced in tests.
+    """
     fields = dataclasses.asdict(entry)
     fields["failed"] = list(entry.failed)
     line = json.dumps({"at": now().isoformat(timespec="seconds"), **fields})

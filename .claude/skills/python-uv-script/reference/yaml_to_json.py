@@ -33,13 +33,28 @@ RUNTIME_FAILURE = 1
 
 
 def load_yaml(path: Path) -> object:
-    """Return the document in `path`. An empty file loads as `None`."""
+    """Return the document in `path`.
+
+    Args:
+        path: The YAML file to read.
+
+    Returns:
+        The parsed document; an empty file loads as `None`.
+    """
     with path.open(encoding="utf-8") as handle:
         return yaml.safe_load(handle)
 
 
 def to_json(document: object, indent: int | None = None) -> str:
-    """Render `document` as JSON with sorted keys, ending in a newline."""
+    """Render `document` as JSON with sorted keys, ending in a newline.
+
+    Args:
+        document: What `load_yaml` returned.
+        indent: Spaces to pretty-print with, or None for one line.
+
+    Returns:
+        The JSON text.
+    """
     return json.dumps(document, indent=indent, sort_keys=True) + "\n"
 
 
@@ -53,7 +68,14 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point. Returns an exit code; never calls sys.exit itself."""
+    """Run the conversion. Returns an exit code; never calls sys.exit itself.
+
+    Args:
+        argv: The arguments, without the program name; None reads `sys.argv`.
+
+    Returns:
+        0 on success, 1 when the file cannot be read or parsed.
+    """
     args = _build_parser().parse_args(argv)
     level = logging.DEBUG if args.verbose else logging.INFO
     # force: basicConfig is a no-op once a handler exists, and a test calls main more than once.

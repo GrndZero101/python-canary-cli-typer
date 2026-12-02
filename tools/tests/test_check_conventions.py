@@ -241,6 +241,63 @@ VIOLATIONS = {
         __all__ = ("Path", "Pure")
         """,
     ),
+    "parameters and no Args:": (
+        "missing-args-section",
+        """
+        def greet(name: str) -> None:
+            \"\"\"Greet someone by name.\"\"\"
+        """,
+    ),
+    "a method's parameters beyond self": (
+        "missing-args-section",
+        """
+        class Greeter:
+            \"\"\"Greets.\"\"\"
+
+            def greet(self, *, loudly: bool) -> None:
+                \"\"\"Greet the world.\"\"\"
+        """,
+    ),
+    "a Return summary is not a Returns: section": (
+        "missing-returns-section",
+        """
+        def answer() -> int:
+            \"\"\"Return the answer.\"\"\"
+            return 42
+        """,
+    ),
+    "an unannotated return of a value": (
+        "missing-returns-section",
+        """
+        def answer():
+            \"\"\"Work out the answer.\"\"\"
+            return 42
+        """,
+    ),
+    "a Yield summary is not a Yields: section": (
+        "missing-yields-section",
+        """
+        from collections.abc import Iterator
+
+        def count() -> Iterator[int]:
+            \"\"\"Yield the digits.\"\"\"
+            yield from range(10)
+        """,
+    ),
+    "a helper taking a Context first that returns a value": (
+        "missing-returns-section",
+        """
+        import typer
+
+        def global_options(ctx: typer.Context) -> dict[str, str]:
+            \"\"\"Read the options the callback stored.
+
+            Args:
+                ctx: The invocation's context.
+            \"\"\"
+            return ctx.obj
+        """,
+    ),
 }
 
 EXEMPTIONS = {
@@ -413,6 +470,104 @@ EXEMPTIONS = {
             except ValueError:
                 raise TypeError("bad") from None  # noqa: dynamic-attribute, raise-from-none
     """,
+    "every section present": """
+        from collections.abc import Iterator
+
+        def scale(value: int, factor: int = 2) -> int:
+            \"\"\"Return `value` scaled.
+
+            Args:
+                value: The number to scale.
+                factor: What to multiply it by.
+
+            Returns:
+                The product.
+            \"\"\"
+            return value * factor
+
+        def digits(limit: int) -> Iterator[int]:
+            \"\"\"Yield the digits below `limit`.
+
+            Arguments:
+                limit: The bound.
+
+            Yield:
+                Each digit.
+            \"\"\"
+            yield from range(limit)
+    """,
+    "a typer command is its --help": """
+        import typer
+
+        def status(ctx: typer.Context, urls: list[str]) -> None:
+            \"\"\"Show whether each URL answers.\"\"\"
+            raise typer.Exit(0)
+    """,
+    "a typer command without a Context": """
+        from pathlib import Path
+        from typing import Annotated
+
+        import typer
+
+        def browse(path: Annotated[Path, typer.Argument(help="A CSV file.")]) -> None:
+            \"\"\"Browse a CSV file as a table.\"\"\"
+    """,
+    "private helpers, private classes and undocumented functions": """
+        def _helper(value: int) -> int:
+            \"\"\"Double it.\"\"\"
+            return value * 2
+
+        class _Hidden:
+            \"\"\"Hidden.\"\"\"
+
+            def show(self, value: int) -> int:
+                \"\"\"Show it.\"\"\"
+                return value
+
+        def bare(value):
+            return value
+    """,
+    "nothing to document": """
+        from typing import NoReturn
+
+        def ping() -> None:
+            \"\"\"Ping.\"\"\"
+
+        def stop() -> NoReturn:
+            \"\"\"Stop for good.\"\"\"
+            raise SystemExit(0)
+
+        class Box:
+            \"\"\"A box.\"\"\"
+
+            def close(self) -> None:
+                \"\"\"Close it.\"\"\"
+
+            @staticmethod
+            def empty() -> None:
+                \"\"\"Make nothing.\"\"\"
+    """,
+    "a property and a context manager": """
+        import contextlib
+        from collections.abc import Iterator
+
+        class Box:
+            \"\"\"A box.\"\"\"
+
+            @property
+            def size(self) -> int:
+                \"\"\"How much it holds.\"\"\"
+                return 1
+
+        @contextlib.contextmanager
+        def held() -> Iterator[None]:
+            \"\"\"Hold the lock.\"\"\"
+            yield
+    """,
+    "noqa on a section rule": """
+        def greet(name: str) -> None:  # noqa: missing-args-section
+            \"\"\"Greet someone by name.\"\"\"
+    """,
 }
 
 
@@ -458,6 +613,29 @@ def test_a_package_init_may_re_export_what_it_imports(tmp_path: Path) -> None:
     init = tmp_path / "__init__.py"
     init.write_text('from .core import run\n\n__all__ = ["run"]\n', encoding="utf-8")
     assert check_file(init) == []
+
+
+@pytest.mark.parametrize("name", ["test_greet.py", "conftest.py", "tests/helpers.py"])
+def test_test_modules_need_no_sections(tmp_path: Path, name: str) -> None:
+    path = tmp_path / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(dedent_block(VIOLATIONS["parameters and no Args:"][1]), encoding="utf-8")
+    assert check_file(path) == []
+
+
+def test_each_missing_section_is_its_own_finding(tmp_path: Path) -> None:
+    source = """
+        def scale(value: int) -> int:
+            \"\"\"Return `value` doubled.\"\"\"
+            return value * 2
+    """
+    findings = check_file(write_module(tmp_path, source))
+    assert [finding.rule for finding in findings] == [
+        "missing-args-section",
+        "missing-returns-section",
+    ]
+    assert findings[0].detail == "`scale` takes `value`."
+    assert findings[1].detail == "`scale` returns int."
 
 
 def test_reports_immediate_parent_once(tmp_path: Path) -> None:
