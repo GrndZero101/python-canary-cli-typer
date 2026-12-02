@@ -38,7 +38,7 @@ class WeatherReport(BaseModel):
 
 
 def _parse_weather_report(location: str, payload: dict[str, Any]) -> WeatherReport:
-    """Extract a `WeatherReport` from wttr.in's j1 JSON body."""
+    """Return the `WeatherReport` in wttr.in's j1 JSON body."""
     conditions = payload["current_condition"][0]
     description = conditions["weatherDesc"][0]["value"]
     return WeatherReport(
@@ -52,7 +52,19 @@ def _parse_weather_report(location: str, payload: dict[str, Any]) -> WeatherRepo
 
 
 def fetch_weather(location: str, client: httpx.Client) -> WeatherReport:
-    """Return the current conditions for `location`, fetched with `client`."""
+    """Return the current conditions for `location`, fetched with `client`.
+
+    Args:
+        location: A free-text place name, as wttr.in reads it.
+        client: The client to fetch with, from `build_client`.
+
+    Returns:
+        The conditions, converted from wttr.in's strings to numbers.
+
+    Raises:
+        ValueError: If wttr.in answers with something other than JSON, as it does for a place it
+            cannot find.
+    """
     response = client.get(f"{WTTR_URL}/{quote(location)}", params={"format": "j1"})
     response.raise_for_status()
     try:
@@ -64,7 +76,14 @@ def fetch_weather(location: str, client: httpx.Client) -> WeatherReport:
 
 
 def render_weather_json(report: WeatherReport) -> str:
-    """Render `report` as a JSON object."""
+    """Render `report` as a JSON object.
+
+    Args:
+        report: The conditions to render.
+
+    Returns:
+        One JSON object, with no trailing newline.
+    """
     return report.model_dump_json()
 
 
@@ -82,7 +101,12 @@ def _build_weather_table(report: WeatherReport) -> Table:
 
 
 def emit(report: WeatherReport, fmt: OutputFormat) -> None:
-    """Write `report` to stdout in the requested format."""
+    """Write `report` to stdout in the requested format.
+
+    Args:
+        report: The conditions to write.
+        fmt: JSON for a caller to parse, or a table for a person to read.
+    """
     if fmt is OutputFormat.json:
         sys.stdout.write(render_weather_json(report) + "\n")
         return
@@ -100,7 +124,7 @@ def weather(
         float, typer.Option(help="request timeout in seconds")
     ] = DEFAULT_TIMEOUT_SECONDS,
 ) -> None:
-    """Look up current weather conditions for a town, village or city."""
+    """Look up current weather conditions for a town, village or city."""  # noqa: DOC501 - a command's docstring is its --help
     settings = load_settings(global_options(ctx), output=output)
     query = " ".join(location)
     logger.debug("querying wttr.in for {!r}", query)
