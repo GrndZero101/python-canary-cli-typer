@@ -35,12 +35,20 @@ class BrowseApp(App[None]):
     ]
 
     def __init__(self, source: RowTable) -> None:
-        """Show `source`; nothing is read or computed until the app mounts."""
+        """Show `source`; nothing is read or computed until the app mounts.
+
+        Args:
+            source: The rows to browse.
+        """
         super().__init__()
         self.source = source
 
     def compose(self) -> ComposeResult:
-        """Lay out the filter box above the table."""
+        """Lay out the filter box above the table.
+
+        Yields:
+            The filter box, the table and the footer, top to bottom.
+        """
         yield Input(placeholder="Type to filter rows")
         yield DataTable(cursor_type="row", zebra_stripes=True)
         yield Footer()
@@ -52,7 +60,11 @@ class BrowseApp(App[None]):
 
     @on(Input.Changed)
     def filter_changed(self, event: Input.Changed) -> None:
-        """Re-filter on every keystroke."""
+        """Re-filter on every keystroke.
+
+        Args:
+            event: The change, carrying the filter box's new text.
+        """
         self.show_rows(matching_rows(self.source.rows, event.value))
 
     def action_clear_filter(self) -> None:
@@ -60,19 +72,37 @@ class BrowseApp(App[None]):
         self.query_one(Input).value = ""
 
     def show_rows(self, rows: tuple[Row, ...] | list[Row]) -> None:
-        """Replace the table's rows, keeping its columns."""
+        """Replace the table's rows, keeping its columns.
+
+        Args:
+            rows: The rows to show.
+        """
         table = self.query_one(DataTable)
         table.clear()
         table.add_rows(rows)
 
 
 def run_screen(source: RowTable) -> None:
-    """Open the full-screen table; return when the user quits. The only place the app runs."""
+    """Open the full-screen table; return when the user quits. The only place the app runs.
+
+    Args:
+        source: The rows to browse.
+    """
     BrowseApp(source).run()
 
 
 def csv_file(raw: str) -> Path:
-    """Return `raw` as a path if it is an existing .csv file. typer calls this."""
+    """Return `raw` as a path if it is an existing .csv file. typer calls this.
+
+    Args:
+        raw: The argument as typed.
+
+    Returns:
+        `raw` as a `Path`.
+
+    Raises:
+        typer.BadParameter: If it is not a .csv file, or not an existing file.
+    """
     path = Path(raw)
     if path.suffix.lower() != ".csv":
         msg = f"expected a .csv file, got {raw!r}"
@@ -89,7 +119,7 @@ def browse_command(
         typer.Argument(parser=csv_file, metavar="FILE", help="A .csv file with a header row."),
     ],
 ) -> None:
-    """Browse a CSV file as a table, filtering rows as you type. Escape clears; ctrl+q quits."""
+    """Browse a CSV file as a table, filtering rows as you type. Escape clears; ctrl+q quits."""  # noqa: DOC501 - a command's docstring is its --help
     try:
         source = read_rows(path)
     except (OSError, UnicodeDecodeError, ValueError) as exc:

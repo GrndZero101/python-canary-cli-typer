@@ -22,7 +22,11 @@ class InterceptHandler(logging.Handler):
 
     @override
     def emit(self, record: logging.LogRecord) -> None:
-        """Re-emit `record` through loguru, preserving level and call site."""
+        """Re-emit `record` through loguru, preserving level and call site.
+
+        Args:
+            record: The stdlib log record to forward.
+        """
         level: str | int
         try:
             level = logger.level(record.levelname).name
@@ -44,6 +48,9 @@ def configure_logging(*, verbose: bool = False) -> None:
 
     Also installs the `InterceptHandler` so dependencies still using stdlib
     `logging` (httpx, etc.) are not silently dropped.
+
+    Args:
+        verbose: Whether to show debug lines; otherwise only warnings and above.
     """
     logger.remove()
     logger.add(sys.stderr, level="DEBUG" if verbose else "WARNING", format=DEFAULT_FORMAT)

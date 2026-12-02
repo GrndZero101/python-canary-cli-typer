@@ -3,7 +3,7 @@
 # answers without being asked, which a shell that is not a real console (an agent's, or Git Bash
 # on Windows) needs. Do not delete it, and do not edit it by hand — copier overwrites it on every
 # update.
-_commit: 1a3e94f
+_commit: 54d469b
 _src_path: gh:GrndZero101/python-template-cli-typer
 author_email: 53392540+GrndZero101@users.noreply.github.com
 author_name: Timothy Longbottom

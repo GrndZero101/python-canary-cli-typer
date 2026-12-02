@@ -72,7 +72,14 @@ class StopReport:
 
 
 def _names(result: GateResult) -> list[str]:
-    """Split NUL-separated git output into names, or nothing if git failed or did not run."""
+    """Split NUL-separated git output into names, or nothing if git failed or did not run.
+
+    Args:
+        result: The git command's result.
+
+    Returns:
+        The non-empty names; empty when git failed or did not run.
+    """
     if not result.ran or result.code != 0:
         return []
     return [name for name in result.output.split("\0") if name]
@@ -82,6 +89,14 @@ def diff_base(root: Path, runner: Runner, base: str = BASE_BRANCH) -> str:
     """Return the commit where the current branch left `base`, or `HEAD` when there is none.
 
     On `base` itself the merge-base is `HEAD`, so the diff is the uncommitted work, as it should be.
+
+    Args:
+        root: The repository root.
+        runner: Runs the git command.
+        base: The branch the current one left.
+
+    Returns:
+        The merge-base commit, or `HEAD` when git cannot find one.
     """
     result = runner([*MERGE_BASE, base], root)
     fork = result.output.strip() if result.ran and result.code == 0 else ""
@@ -94,6 +109,14 @@ def changed_files(root: Path, runner: Runner, base: str = BASE_BRANCH) -> list[P
     Committed and uncommitted changes alike, so a commit made during the turn is still checked.
     `-z` keeps unusual file names intact. A deleted file still appears in the diff, but there is
     nothing left on disk to check, so only paths that are files now are returned.
+
+    Args:
+        root: The repository root.
+        runner: Runs the git commands.
+        base: The branch changes are measured from.
+
+    Returns:
+        The changed paths relative to `root`, without duplicates; empty when nothing changed.
     """
     tracked = runner([*TRACKED_CHANGES, diff_base(root, runner, base)], root)
     names = [*_names(tracked), *_names(runner(UNTRACKED_FILES, root))]
@@ -102,7 +125,15 @@ def changed_files(root: Path, runner: Runner, base: str = BASE_BRANCH) -> list[P
 
 
 def run_tests(root: Path, runner: Runner) -> GateResult:
-    """Run the project's test suite, counting "no tests collected" as a pass."""
+    """Run the project's test suite, counting "no tests collected" as a pass.
+
+    Args:
+        root: The project root.
+        runner: Runs the pytest command.
+
+    Returns:
+        The run's result, with the code set to 0 when no tests were collected.
+    """
     result = runner(TEST_COMMAND, root)
     if result.code == NO_TESTS_COLLECTED:
         return dataclasses.replace(result, code=0)
@@ -112,14 +143,32 @@ def run_tests(root: Path, runner: Runner) -> GateResult:
 def evaluate(
     paths: Sequence[Path], root: Path, *, skip: str, tests: bool, runner: Runner
 ) -> StopReport:
-    """Gate `paths` and, unless told not to, run the tests. Both run so one reply covers both."""
+    """Gate `paths` and, unless told not to, run the tests. Both run so one reply covers both.
+
+    Args:
+        paths: The changed files to gate.
+        root: The project root.
+        skip: Comma-separated hook ids the gate skips.
+        tests: Whether to run the test suite.
+        runner: Runs the gate and test commands.
+
+    Returns:
+        The gate's result and the tests' result, the latter None when `tests` is false.
+    """
     gate = check(paths, root, skip, runner)
     suite = run_tests(root, runner) if tests else None
     return StopReport(gate=gate, tests=suite)
 
 
 def outcome_of(report: StopReport) -> Outcome:
-    """Classify a stop report for the log."""
+    """Classify a stop report for the log.
+
+    Args:
+        report: What the gate and the tests said.
+
+    Returns:
+        `skipped` if the gate did not run, `block` if anything failed, else `fixed` or `pass`.
+    """
     if not report.gate.ran:
         return "skipped"
     if report.gate.code != 0 or (report.tests is not None and report.tests.code != 0):
@@ -136,21 +185,44 @@ def _failed(report: StopReport) -> tuple[str, ...]:
 
 
 def clip_head(text: str, limit: int = SECTION_LIMIT) -> str:
-    """Return the start of `text`, marked if anything was cut. prek reports the worst first."""
+    """Return the start of `text`, marked if anything was cut. prek reports the worst first.
+
+    Args:
+        text: The output to clip.
+        limit: The most characters to keep.
+
+    Returns:
+        `text` unchanged if it fits, else its first `limit` characters and a note of the rest.
+    """
     if len(text) <= limit:
         return text
     return f"{text[:limit]}\n[... {len(text) - limit} more characters cut]"
 
 
 def clip_tail(text: str, limit: int = SECTION_LIMIT) -> str:
-    """Return the end of `text`, marked if anything was cut. pytest summarises at the end."""
+    """Return the end of `text`, marked if anything was cut. pytest summarises at the end.
+
+    Args:
+        text: The output to clip.
+        limit: The most characters to keep.
+
+    Returns:
+        `text` unchanged if it fits, else a note of what was cut and its last `limit` characters.
+    """
     if len(text) <= limit:
         return text
     return f"[... {len(text) - limit} characters cut]\n{text[-limit:]}"
 
 
 def block_message(report: StopReport) -> str:
-    """Return what the agent is told when the stop is refused."""
+    """Return what the agent is told when the stop is refused.
+
+    Args:
+        report: What the gate and the tests said.
+
+    Returns:
+        The message: a header, the failing sections, and the note that stopping again is allowed.
+    """
     sections = ["Not finished: the changed files do not pass. Fix this, then stop."]
     if report.gate.ran and report.gate.code != 0:
         sections.append(f"[gate]\n{clip_head(condense(report.gate.output))}")
@@ -188,7 +260,16 @@ def main(
     runner: Runner = run_concise,
     scanner: Scanner = find_conflicted,
 ) -> int:
-    """Entry point. Returns an exit code; never calls sys.exit itself."""
+    """Entry point. Returns an exit code; never calls sys.exit itself.
+
+    Args:
+        argv: The command-line arguments; `sys.argv` by default.
+        runner: Runs the git, gate and test commands.
+        scanner: Finds files holding conflict markers.
+
+    Returns:
+        2 when the stop is refused, otherwise 0.
+    """
     args = _build_parser().parse_args(argv)
     if parse_payload(sys.stdin.read()).get("stop_hook_active") is True:
         return 0

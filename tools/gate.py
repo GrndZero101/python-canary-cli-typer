@@ -102,6 +102,14 @@ def run_subprocess(
 
     The default runner. Injected as a parameter everywhere else so tests never shell out.
     `extra_env` is laid over the inherited environment rather than replacing it.
+
+    Args:
+        command: The executable and its arguments.
+        cwd: The directory to run in.
+        extra_env: Variables laid over the inherited environment, or None for it unchanged.
+
+    Returns:
+        The exit code and merged output; `ran` is False if the command could not start.
     """
     env = {**os.environ, **extra_env} if extra_env else None
     try:
@@ -123,7 +131,14 @@ run_concise = functools.partial(run_subprocess, extra_env=CONCISE_ENV)
 
 
 def condense(output: str) -> str:
-    """Drop the lines of prek's report that say nothing about this run."""
+    """Drop the lines of prek's report that say nothing about this run.
+
+    Args:
+        output: The report as prek printed it.
+
+    Returns:
+        The report without its description lines, stripped of surrounding whitespace.
+    """
     kept = [line for line in output.splitlines() if not line.startswith(DESCRIPTION_PREFIX)]
     return "\n".join(kept).strip()
 
@@ -134,6 +149,13 @@ def build_command(paths: Sequence[Path], skip: str = SKIP_HOOKS) -> list[str]:
     `skip` is comma-separated, but prek's `--skip` flag takes exactly one hook id and is
     repeated for more — only the `SKIP` environment variable splits on commas. Passed whole,
     `a,b` names a hook that does not exist, and prek skips nothing.
+
+    Args:
+        paths: The files to check.
+        skip: Comma-separated hook ids to skip.
+
+    Returns:
+        The command as a list, with one `--skip` per hook id.
     """
     command = ["prek", "run", "--quiet", "--files", *(str(path) for path in paths)]
     for hook_id in skip.split(","):
@@ -148,6 +170,13 @@ def find_conflicted(root: Path, runner: Runner = run_subprocess) -> list[str]:
 
     `git grep` prints paths relative to `root`. Anything in its output that does not name a file
     there is a diagnostic — git missing, `root` not a work tree — and the scan fails open on it.
+
+    Args:
+        root: The directory to scan.
+        runner: Executes the `git grep` command.
+
+    Returns:
+        The paths relative to `root`; empty when none conflict or the scan failed.
     """
     command = ["git", "grep", "--untracked", "-I", "-l", "-E", CONFLICT_PATTERN]
     result = runner(command, root)
@@ -158,7 +187,14 @@ def find_conflicted(root: Path, runner: Runner = run_subprocess) -> list[str]:
 
 
 def paused_message(conflicted: Sequence[str]) -> str:
-    """Return what the agent is told while conflict markers remain."""
+    """Return what the agent is told while conflict markers remain.
+
+    Args:
+        conflicted: The files that still hold conflict markers.
+
+    Returns:
+        The message, counting the files and listing each on its own line.
+    """
     listing = "\n".join(f"  {name}" for name in conflicted)
     return (
         f"gate paused: {len(conflicted)} file(s) still hold conflict markers, so every check "
@@ -168,7 +204,17 @@ def paused_message(conflicted: Sequence[str]) -> str:
 
 
 def check(paths: Sequence[Path], root: Path, skip: str, runner: Runner) -> GateResult:
-    """Run the gate on `paths`, once more if the first run only applied fixes."""
+    """Run the gate on `paths`, once more if the first run only applied fixes.
+
+    Args:
+        paths: The files to check.
+        root: The directory to run the gate in.
+        skip: Comma-separated hook ids to skip.
+        runner: Executes the prek command.
+
+    Returns:
+        The first result, or the second with `rerun` set when the first failed only on fixes.
+    """
     command = build_command(paths, skip)
     first = runner(command, root)
     if first.code == 0 or MODIFIED_MARK not in first.output:
@@ -181,6 +227,12 @@ def _hook_sections(output: str) -> dict[str, list[str]]:
 
     Each hook's name line precedes its id, so it lands at the end of the hook before. It is no
     finding, so where it lands does not matter.
+
+    Args:
+        output: The report as prek printed it.
+
+    Returns:
+        The lines of each hook, keyed by hook id.
     """
     sections: dict[str, list[str]] = {}
     current: list[str] = []
@@ -194,7 +246,14 @@ def _hook_sections(output: str) -> dict[str, list[str]]:
 
 
 def _rules(lines: list[str]) -> set[str]:
-    """Return the rule named by each finding among `lines`."""
+    """Return the rule named by each finding among `lines`.
+
+    Args:
+        lines: One hook's report lines.
+
+    Returns:
+        The distinct rule names, from ruff and ty findings alike.
+    """
     rules: set[str] = set()
     for line in lines:
         match = FINDING_LINE.match(line)
@@ -207,6 +266,12 @@ def deferred_only(result: GateResult) -> bool:
     """Return whether every failure in `result` is a finding the edit-time gate only reports.
 
     A failed hook with no finding it can read — a crash, a config error — counts as a real failure.
+
+    Args:
+        result: The gate run to classify.
+
+    Returns:
+        True only when the run failed and every failing finding is deferrable.
     """
     if not result.ran or result.code == 0:
         return False
@@ -221,7 +286,14 @@ def deferred_only(result: GateResult) -> bool:
 
 
 def deferred_notice(output: str) -> str:
-    """Return the non-blocking reply for findings an unfinished change passes through."""
+    """Return the non-blocking reply for findings an unfinished change passes through.
+
+    Args:
+        output: The gate's report of those findings.
+
+    Returns:
+        The `PostToolUse` notice carrying the condensed report as context.
+    """
     context = (
         "Not blocked, but not clean: an unused import or an undefined name, which a change made "
         "over several edits passes through. Finish the change. Any still here when you stop fail "
@@ -231,7 +303,14 @@ def deferred_notice(output: str) -> str:
 
 
 def skipped_notice(reason: str) -> str:
-    """Return the non-blocking reply that tells the agent, and the user, the gate is off."""
+    """Return the non-blocking reply that tells the agent, and the user, the gate is off.
+
+    Args:
+        reason: Why the gate could not run.
+
+    Returns:
+        The `PostToolUse` notice, with the same message shown to the user.
+    """
     message = (
         f"The quality gate did not run, so this edit was not checked: {reason}. "
         "Install prek (`uv tool install prek`) to turn it back on."
@@ -240,7 +319,14 @@ def skipped_notice(reason: str) -> str:
 
 
 def outcome_of(result: GateResult) -> Outcome:
-    """Classify a gate result for the log."""
+    """Classify a gate result for the log.
+
+    Args:
+        result: The gate run to classify.
+
+    Returns:
+        One of `skipped`, `deferred`, `block`, `fixed` or `pass`.
+    """
     if not result.ran:
         return "skipped"
     if deferred_only(result):
@@ -251,7 +337,14 @@ def outcome_of(result: GateResult) -> Outcome:
 
 
 def respond(result: GateResult) -> int:
-    """Write what the agent should see for `result` and return the hook's exit code."""
+    """Write what the agent should see for `result` and return the hook's exit code.
+
+    Args:
+        result: The gate run to report.
+
+    Returns:
+        0 to let the edit stand, or `BLOCK` to refuse it.
+    """
     if not result.ran:
         sys.stdout.write(f"{skipped_notice(result.output)}\n")
         return 0
@@ -265,7 +358,11 @@ def respond(result: GateResult) -> int:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Return the command-line parser."""
+    """Return the command-line parser.
+
+    Returns:
+        The parser, with its `--skip` option.
+    """
     parser = argparse.ArgumentParser(
         prog="gate",
         description="Run the prek gate against the file a tool just edited.",
@@ -280,7 +377,15 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _relative(target: Path, root: Path) -> str:
-    """Return `target` relative to `root` for the log, or as given if it is not under it."""
+    """Return `target` relative to `root` for the log, or as given if it is not under it.
+
+    Args:
+        target: The edited file.
+        root: The directory to make it relative to.
+
+    Returns:
+        The relative path as a string, or `target` unchanged when it is outside `root`.
+    """
     try:
         return str(target.resolve().relative_to(root.resolve()))
     except ValueError:
@@ -292,7 +397,16 @@ def main(
     runner: Runner = run_concise,
     scanner: Scanner = find_conflicted,
 ) -> int:
-    """Entry point. Returns an exit code; never calls sys.exit itself."""
+    """Entry point. Returns an exit code; never calls sys.exit itself.
+
+    Args:
+        argv: The command-line arguments, or None to read `sys.argv`.
+        runner: Executes the prek command.
+        scanner: Finds the files that hold conflict markers.
+
+    Returns:
+        0 to let the edit stand, or `BLOCK` to refuse it.
+    """
     args = _build_parser().parse_args(argv)
     target = target_path(sys.stdin.read())
     session_root = find_repo_root()

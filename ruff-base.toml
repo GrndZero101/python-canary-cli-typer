@@ -41,12 +41,16 @@ select = [
     # instances, eager formatting in a logging call, and a context manager whose cleanup is skipped
     # when the body raises.
     "B909", "PLE1141", "PLE4703", "RUF045", "RUF065", "RUF075",
+    # Docstring sections (D23): Google style, below, drops D401, so it is selected again; every
+    # docstring here is imperative. The DOC rules check the sections a docstring has against the
+    # code: an exception raised and not listed under `Raises:`, a `Returns:` or `Yields:` that is
+    # missing or describes nothing, a parameter listed that does not exist. No ruff rule demands
+    # an `Args:`, `Returns:` or `Yields:` section; `tools/check_conventions.py` does.
+    "D401",
+    "DOC102", "DOC201", "DOC202", "DOC402", "DOC403", "DOC501", "DOC502",
 ]
 # ruff 0.16 wants rule names rather than codes here, which reads better anyway.
 ignore = [
-    # mutually conflicting docstring rules — pick one of each pair
-    "incorrect-blank-line-before-class",
-    "multi-line-summary-second-line",
     # docstrings required on public functions/classes, not on every module
     "undocumented-public-module",
     "undocumented-public-package",
@@ -73,6 +77,11 @@ unfixable = ["unused-import"]
 [lint.mccabe]
 max-complexity = 8
 
+[lint.pydocstyle]
+# Google style: `Args:`, `Returns:`, `Yields:` and `Raises:` sections (D23). The convention also
+# settles each pair of conflicting rules, D203 against D211 and D212 against D213.
+convention = "google"
+
 [lint.pylint]
 max-nested-blocks = 3
 max-locals = 12
@@ -85,11 +94,11 @@ max-returns = 6
 # Tests assert, use bare literals, and poke at internals — all fine there. They also seed their
 # own `random.Random(seed)`, as CLAUDE.md asks, which S311 would flag as weak cryptography.
 "tests/**" = [
-    "assert", "D", "ANN", "magic-value-comparison", "SLF",
+    "assert", "D", "DOC", "ANN", "magic-value-comparison", "SLF",
     "suspicious-non-cryptographic-random-usage",
 ]
 "tools/tests/**" = [
-    "assert", "D", "ANN", "magic-value-comparison", "SLF",
+    "assert", "D", "DOC", "ANN", "magic-value-comparison", "SLF",
     "suspicious-non-cryptographic-random-usage",
 ]
 # The checker's whole job is printing findings, to stderr.

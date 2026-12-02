@@ -62,6 +62,13 @@ Every rule here exists so a human can stop the program and inspect it.
   attributes.
   *Why: these defeat grep and breakpoints alike — the two ways code gets navigated.*
 - Full type annotations on every public signature.
+- **Google docstrings with sections.** A public function documents its parameters in `Args:`, its
+  return value in `Returns:` (even after a "Return ..." summary), a generator's items in `Yields:`,
+  and each exception it raises in `Raises:`. Private `_helpers` and tests may stay one line. A typer
+  command is exempt: its docstring is its `--help`, and its parameters are documented by `help=`;
+  one that raises takes `# noqa: DOC501` after its closing quotes.
+  *Why: a doc generator renders sections as tables, and `Raises:` tells a caller what to catch
+  without reading the body.*
 - Errors name the fix: `raise ValueError(f"expected .json, got {path.suffix}; pass a JSON file")`.
 - Tests are deterministic: seed randomness, freeze time, no network.
 
@@ -107,7 +114,10 @@ which rest on your own discipline.
 | An exit from an `except` reports what it caught | `tools/check_conventions.py` `silent-exit` |
 | No `__all__` outside `__init__.py` listing only imports | `tools/check_conventions.py` `imported-all` |
 | Full annotations on public signatures | `ANN` + `ty` |
-| Docstrings on public functions/classes | `D101` `D102` `D103` |
+| Docstrings on public functions/classes, Google style | ruff `D`, under `convention = "google"`, and `D401` |
+| `Args:` on a public function with parameters | `tools/check_conventions.py` `missing-args-section` |
+| `Returns:` on one that returns a value, `Yields:` on a generator | `tools/check_conventions.py` `missing-returns-section` `missing-yields-section` |
+| Sections match the code: every parameter and raised exception, nothing extra | `D417` `DOC102` `DOC201` `DOC202` `DOC402` `DOC403` `DOC501` `DOC502` |
 | No lambda assigned to a name | `E731` |
 | Timezone-aware datetimes | `DTZ` |
 | A deprecation warning fails the test that triggers it | pytest `filterwarnings = ["error"]` |

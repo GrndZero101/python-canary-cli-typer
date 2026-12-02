@@ -18,6 +18,12 @@ listed, separated by commas — and the comment beside it should say why.
 | `silent-exit` | an exit raised from an `except` that never reports the exception it caught |
 | `typer-default` | `typer.Option(...)` or `typer.Argument(...)` as a parameter's default |
 | `imported-all` | an `__all__` outside `__init__.py` that names only imported names |
+| `missing-args-section` | a public function with parameters whose docstring has no `Args:` |
+| `missing-returns-section` | a public function that returns a value, with no `Returns:` |
+| `missing-yields-section` | a public generator that yields values, with no `Yields:` |
+
+The three section rules come from `docstring_sections.py`, which says what counts as public, as
+returning a value and as a typer command. They skip test modules, as ruff's `D` rules do.
 """
 
 import ast
@@ -26,6 +32,8 @@ import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import TypeGuard
+
+from docstring_sections import missing_sections
 
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
@@ -52,6 +60,34 @@ EXIT_EXCEPTIONS = frozenset({"Exit", "Abort", "SystemExit"})
 TYPER_PARAMETERS = frozenset({"Option", "Argument"})
 # A package's `__init__.py` re-exports what it imports; that is what its `__all__` is for.
 PACKAGE_INIT = "__init__.py"
+TESTS_DIRECTORY = "tests"
+TEST_PREFIX = "test_"
+CONFTEST = "conftest.py"
+# The section rules' advice, by section. Each says what to write, and the case it exempts.
+SECTION_RULES = {
+    "Args": (
+        "missing-args-section",
+        "A public function documents its parameters in an `Args:` section (Google style, D23): "
+        "a line `Args:`, then one indented `name: What it is.` per parameter, `self` and `cls` "
+        "excepted; ruff's D417 then keeps the list complete. A typer command is exempt, since "
+        "its docstring is its `--help`: one that returns `None` and takes `ctx: typer.Context` "
+        "first or declares a `typer.Option` or `typer.Argument`.",
+    ),
+    "Returns": (
+        "missing-returns-section",
+        "A public function that returns a value documents it in a `Returns:` section, even when "
+        'the summary already starts with "Return" (D23): a line `Returns:`, then one indented '
+        "line saying what comes back. It returns a value when its return annotation is anything "
+        "but `None`, `NoReturn` or `Never`. A property is exempt.",
+    ),
+    "Yields": (
+        "missing-yields-section",
+        "A public generator documents what it yields in a `Yields:` section, even when the "
+        'summary already starts with "Yield" (D23): a line `Yields:`, then one indented line '
+        "saying what each item is. A generator that yields only `None`, as a context manager "
+        "does, is exempt.",
+    ),
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -79,6 +115,12 @@ def _returned_names(func: FunctionNode) -> set[str]:
     """Names the function returns directly, e.g. `return wrapper`.
 
     These are the decorator and factory patterns, where a nested def is the point.
+
+    Args:
+        func: The function whose `return` statements to read.
+
+    Returns:
+        The returned bare names; empty when it returns none.
     """
     returned: set[str] = set()
     for node in ast.walk(func):
@@ -123,7 +165,12 @@ class _ScopeScanner:
         self.hits: list[Hit] = []
 
     def walk(self, node: ast.AST, enclosing: FunctionNode | None) -> None:
-        """Recurse into `node`, recording definitions nested inside `enclosing`."""
+        """Recurse into `node`, recording definitions nested inside `enclosing`.
+
+        Args:
+            node: The node whose children to visit.
+            enclosing: The nearest function around `node`, or None at module level.
+        """
         for child in ast.iter_child_nodes(node):
             if isinstance(child, FunctionNode):
                 self._record_def(child, enclosing)
@@ -146,14 +193,28 @@ class _ScopeScanner:
 
 
 def scope_hits(tree: ast.Module) -> list[Hit]:
-    """Return `nested-def` and `nested-class` hits."""
+    """Return `nested-def` and `nested-class` hits.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        The hits, in the order the scan found them.
+    """
     scanner = _ScopeScanner()
     scanner.walk(tree, None)
     return scanner.hits
 
 
 def _comprehension_problem(node: ast.AST) -> str | None:
-    """Describe what makes `node` too complex to inspect, or None if it is fine."""
+    """Describe what makes `node` too complex to inspect, or None if it is fine.
+
+    Args:
+        node: Any node; only a comprehension can be too complex.
+
+    Returns:
+        The description, or None.
+    """
     if not isinstance(node, COMPREHENSIONS):
         return None
     if len(node.generators) > 1:
@@ -165,7 +226,14 @@ def _comprehension_problem(node: ast.AST) -> str | None:
 
 
 def comprehension_hits(tree: ast.Module) -> list[Hit]:
-    """Return `complex-comprehension` hits, reporting only the outermost of a nested set."""
+    """Return `complex-comprehension` hits, reporting only the outermost of a nested set.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        The hits; empty when no comprehension is too complex.
+    """
     hits: list[Hit] = []
     pending: list[ast.AST] = [tree]
     while pending:
@@ -184,7 +252,14 @@ def comprehension_hits(tree: ast.Module) -> list[Hit]:
 
 
 def raise_hits(tree: ast.Module) -> list[Hit]:
-    """Return `raise-from-none` hits."""
+    """Return `raise-from-none` hits.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        The hits; empty when no raise discards its cause.
+    """
     message = (
         "`raise ... from None` discards the exception that caused this one. Bind it with "
         "`except SomeError as exc` and `raise ... from exc`: its traceback says where it started."
@@ -211,7 +286,14 @@ def _dynamic_attribute_call(node: ast.AST) -> str | None:
 
 
 def attribute_hits(tree: ast.Module) -> list[Hit]:
-    """Return `dynamic-attribute` hits."""
+    """Return `dynamic-attribute` hits.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        The hits; empty when every attribute name is a literal.
+    """
     hits: list[Hit] = []
     for node in ast.walk(tree):
         builtin = _dynamic_attribute_call(node)
@@ -237,7 +319,14 @@ def _is_main_guard(node: ast.stmt) -> bool:
 
 
 def main_guard_hits(tree: ast.Module) -> list[Hit]:
-    """Return a `missing-main-guard` hit if the module defines `main` but cannot run it."""
+    """Return a `missing-main-guard` hit if the module defines `main` but cannot run it.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        At most one hit; empty when there is no `main` or it has a guard.
+    """
     main_def = None
     for node in tree.body:
         if isinstance(node, FunctionNode) and node.name == "main":
@@ -260,7 +349,15 @@ class ImportedNames:
 
 
 def imported_names(tree: ast.Module, module: str) -> ImportedNames:
-    """Collect `import httpx [as h]` and `from httpx import Client [as C]` bindings of `module`."""
+    """Collect `import httpx [as h]` and `from httpx import Client [as C]` bindings of `module`.
+
+    Args:
+        tree: The parsed module.
+        module: The module whose bindings to collect.
+
+    Returns:
+        The names bound to the module and to its members; both empty if it is not imported.
+    """
     modules: set[str] = set()
     members: dict[str, str] = {}
     for node in ast.walk(tree):
@@ -321,7 +418,14 @@ def _real_client(call: ast.Call, names: ImportedNames) -> str | None:
 
 
 def client_hits(tree: ast.Module) -> list[Hit]:
-    """Return `raw-httpx-client` hits: clients built anywhere but `build_client`."""
+    """Return `raw-httpx-client` hits: clients built anywhere but `build_client`.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        The hits; empty when httpx is not imported or clients are built only in the factory.
+    """
     names = imported_names(tree, "httpx")
     if not names.modules and not names.members:
         return []
@@ -362,7 +466,14 @@ def _patches_httpx(call: ast.Call, names: ImportedNames) -> bool:
 
 
 def patch_hits(tree: ast.Module) -> list[Hit]:
-    """Return `patched-httpx` hits."""
+    """Return `patched-httpx` hits.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        The hits; empty when httpx is not imported or nothing patches it.
+    """
     names = imported_names(tree, "httpx")
     message = (
         "this patches httpx itself, for every caller at once, and hides what the code under test "
@@ -410,7 +521,14 @@ def _is_interrupt(handler: ast.ExceptHandler) -> bool:
 
 
 def exit_hits(tree: ast.Module) -> list[Hit]:
-    """Return `silent-exit` hits: an exit from an `except` that drops what it caught."""
+    """Return `silent-exit` hits: an exit from an `except` that drops what it caught.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        The hits, one per exit, reported once when handlers nest.
+    """
     hits: list[Hit] = []
     reported: set[int] = set()  # a raise inside nested handlers is reported once, by the outer
     for handler in ast.walk(tree):
@@ -444,7 +562,14 @@ def _defaulted_parameters(func: FunctionNode) -> Iterator[tuple[ast.arg, ast.exp
 
 
 def typer_default_hits(tree: ast.Module) -> list[Hit]:
-    """Return `typer-default` hits: `typer.Option` or `typer.Argument` as a parameter's default."""
+    """Return `typer-default` hits: `typer.Option` or `typer.Argument` as a parameter's default.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        The hits; empty when typer is not imported or defaults are plain.
+    """
     names = imported_names(tree, "typer")
     if not names.modules and not names.members:
         return []
@@ -494,7 +619,14 @@ def _all_assignment(tree: ast.Module) -> tuple[int, list[str]] | None:
 
 
 def imported_all_hits(tree: ast.Module) -> list[Hit]:
-    """Return an `imported-all` hit for an `__all__` that lists only what the module imports."""
+    """Return an `imported-all` hit for an `__all__` that lists only what the module imports.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        At most one hit; empty when there is no such `__all__`.
+    """
     assignment = _all_assignment(tree)
     if assignment is None:
         return []
@@ -509,6 +641,22 @@ def imported_all_hits(tree: ast.Module) -> list[Hit]:
     return [Hit(line, "imported-all", message, detail)]
 
 
+def section_hits(tree: ast.Module) -> list[Hit]:
+    """Return a `missing-*-section` hit for each Google section a public docstring lacks.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        One hit per missing section, at the function's `def` line.
+    """
+    hits: list[Hit] = []
+    for missing in missing_sections(tree):
+        rule, message = SECTION_RULES[missing.section]
+        hits.append(Hit(missing.line, rule, message, missing.detail))
+    return hits
+
+
 RULES: tuple[Callable[[ast.Module], list[Hit]], ...] = (
     scope_hits,
     comprehension_hits,
@@ -520,18 +668,52 @@ RULES: tuple[Callable[[ast.Module], list[Hit]], ...] = (
     exit_hits,
     typer_default_hits,
     imported_all_hits,
+    section_hits,
 )
 
 
+def _is_test(path: Path) -> bool:
+    """Return whether `path` is a test module or a conftest, which documents nothing for a reader.
+
+    Args:
+        path: The file being checked.
+
+    Returns:
+        True under a `tests` directory, or for a `test_*.py` or `conftest.py` anywhere.
+    """
+    if path.name.startswith(TEST_PREFIX) or path.name == CONFTEST:
+        return True
+    return TESTS_DIRECTORY in path.parts
+
+
 def _rules_for(path: Path) -> tuple[Callable[[ast.Module], list[Hit]], ...]:
-    """Return the rules that apply to `path`: all of them, but `imported-all` in a package init."""
+    """Return the rules that apply to `path`.
+
+    Args:
+        path: The file being checked.
+
+    Returns:
+        Every rule, less `imported-all` in a package's `__init__.py` and the section rules in
+        a test module.
+    """
+    skipped: set[Callable[[ast.Module], list[Hit]]] = set()
     if path.name == PACKAGE_INIT:
-        return tuple(rule for rule in RULES if rule is not imported_all_hits)
-    return RULES
+        skipped.add(imported_all_hits)
+    if _is_test(path):
+        skipped.add(section_hits)
+    return tuple(rule for rule in RULES if rule not in skipped)
 
 
 def suppressed(line: str, rule: str) -> bool:
-    """Return whether `line` carries `# noqa:` naming `rule`."""
+    """Return whether `line` carries `# noqa:` naming `rule`.
+
+    Args:
+        line: The source line to read.
+        rule: The rule id to look for.
+
+    Returns:
+        True when the rule is among those the `# noqa:` comment names.
+    """
     start = line.find(NOQA_MARK)
     if start == -1:
         return False
@@ -540,7 +722,15 @@ def suppressed(line: str, rule: str) -> bool:
 
 
 def check_source(path: Path, source: str) -> list[Finding]:
-    """Return every unsuppressed finding in `source`, in line order."""
+    """Return every unsuppressed finding in `source`, in line order.
+
+    Args:
+        path: The file the source came from, which decides the rules that apply.
+        source: The module text.
+
+    Returns:
+        The findings; empty when the source is clean or does not parse.
+    """
     try:
         tree = ast.parse(source)
     except SyntaxError:
@@ -556,5 +746,12 @@ def check_source(path: Path, source: str) -> list[Finding]:
 
 
 def _line_order(finding: Finding) -> tuple[int, str]:
-    """Sort key: by line, then by rule id."""
+    """Sort key: by line, then by rule id.
+
+    Args:
+        finding: The finding to order.
+
+    Returns:
+        The line and the rule id.
+    """
     return (finding.line, finding.rule)

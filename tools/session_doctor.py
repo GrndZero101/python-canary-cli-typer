@@ -49,14 +49,29 @@ Fetch = Callable[[str], bytes]
 
 
 def fetch_url(url: str) -> bytes:
-    """Return the body at `url`, giving up after FETCH_TIMEOUT seconds."""
+    """Return the body at `url`, giving up after FETCH_TIMEOUT seconds.
+
+    Args:
+        url: The https address to read.
+
+    Returns:
+        The response body as bytes.
+    """
     # S310 is about file: and custom schemes; the one URL fetched is the https constant above.
     with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT) as response:  # noqa: S310
         return response.read()
 
 
 def hooks_dir(root: Path, runner: Runner) -> Path | None:
-    """Return the directory git runs hooks from, or None if git cannot say."""
+    """Return the directory git runs hooks from, or None if git cannot say.
+
+    Args:
+        root: The repository root to ask git about.
+        runner: Runs the git command.
+
+    Returns:
+        The hooks directory under `root`, or None when git failed or answered nothing.
+    """
     result = runner(HOOKS_PATH_COMMAND, root)
     if not result.ran or result.code != 0 or not result.output:
         return None
@@ -64,12 +79,28 @@ def hooks_dir(root: Path, runner: Runner) -> Path | None:
 
 
 def missing_shims(directory: Path) -> list[str]:
-    """Return the shims absent from `directory`, in the order they are installed."""
+    """Return the shims absent from `directory`, in the order they are installed.
+
+    Args:
+        directory: The git hooks directory.
+
+    Returns:
+        The names from `SHIMS` that are not files there; empty when all are installed.
+    """
     return [name for name in SHIMS if not (directory / name).is_file()]
 
 
 def find_problems(root: Path, runner: Runner, which: Which) -> list[str]:
-    """Return one line per switched-off guard, each naming its fix."""
+    """Return one line per switched-off guard, each naming its fix.
+
+    Args:
+        root: The repository root.
+        runner: Runs the git command.
+        which: Looks up an executable on PATH.
+
+    Returns:
+        The problem lines; empty when every guard is on.
+    """
     problems: list[str] = []
     if which("prek") is None:
         problems.append(
@@ -87,7 +118,14 @@ def find_problems(root: Path, runner: Runner, which: Which) -> list[str]:
 
 
 def version_key(version: str) -> tuple[int, ...] | None:
-    """Return `version` as numbers, so that 0.13.0 sorts above 0.9.0; None if it is not one."""
+    """Return `version` as numbers, so that 0.13.0 sorts above 0.9.0; None if it is not one.
+
+    Args:
+        version: A dotted version such as `0.13.0`.
+
+    Returns:
+        The parts as integers, or None when any part is not a number.
+    """
     try:
         return tuple(int(part) for part in version.split("."))
     except ValueError:
@@ -99,6 +137,12 @@ def latest_uv(fetch: Fetch) -> str | None:
 
     No advice beats a wrong warning, so each failure is quiet. One handler each, not a tuple:
     ruff rewrites a tuple to the unparenthesised form at py314, which is a syntax error below it.
+
+    Args:
+        fetch: Reads a URL and returns its body.
+
+    Returns:
+        The version string PyPI reports, or None when it could not be read.
     """
     try:
         return str(json.loads(fetch(UV_RELEASES))["info"]["version"])
@@ -111,7 +155,16 @@ def latest_uv(fetch: Fetch) -> str | None:
 
 
 def stale_uv(root: Path, runner: Runner, fetch: Fetch) -> str | None:
-    """Return a line saying uv is behind its latest release, or None if it is not or none can say."""
+    """Return a line saying uv is behind its latest release, or None if it is not or none can say.
+
+    Args:
+        root: The repository root, where uv is run.
+        runner: Runs the uv command.
+        fetch: Reads a URL and returns its body.
+
+    Returns:
+        The advice line with its fix, or None when uv is current or its version is unknown.
+    """
     result = runner(UV_VERSION_COMMAND, root)
     if not result.ran or result.code != 0:
         return None
@@ -132,7 +185,16 @@ def _listing(lines: list[str]) -> str:
 
 
 def render(status: str, problems: list[str], advice: list[str]) -> str:
-    """Return what the hook prints: the plain status, or a JSON notice when there is more to say."""
+    """Return what the hook prints: the plain status, or a JSON notice when there is more to say.
+
+    Args:
+        status: The `git status --short --branch` output.
+        problems: The switched-off guards, each with its fix.
+        advice: Suggestions that are not guards.
+
+    Returns:
+        `status` alone when both lists are empty, otherwise a JSON `SessionStart` notice.
+    """
     if not problems and not advice:
         return status
     sections: list[str] = []
@@ -161,7 +223,17 @@ def main(
     which: Which = shutil.which,
     fetch: Fetch = fetch_url,
 ) -> int:
-    """Entry point. Always returns 0: a session must be able to start, if only to fix this."""
+    """Entry point. Always returns 0: a session must be able to start, if only to fix this.
+
+    Args:
+        argv: The command-line arguments; `sys.argv` by default.
+        runner: Runs git and uv commands.
+        which: Looks up an executable on PATH.
+        fetch: Reads a URL and returns its body.
+
+    Returns:
+        0, always.
+    """
     _build_parser().parse_args(argv)
     root = find_repo_root()
     if root is None:

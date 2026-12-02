@@ -43,7 +43,14 @@ class Decision:
 
 
 def git_dir(root: Path) -> Path:
-    """Return the `.git` directory, following a linked-worktree pointer file."""
+    """Return the `.git` directory, following a linked-worktree pointer file.
+
+    Args:
+        root: The repository root.
+
+    Returns:
+        The directory itself, or the one a worktree's pointer file names.
+    """
     dot_git = root / ".git"
     if dot_git.is_dir():
         return dot_git
@@ -57,7 +64,14 @@ def git_dir(root: Path) -> Path:
 
 
 def read_branch(root: Path) -> str | None:
-    """Return the checked-out branch name, or None when detached or unreadable."""
+    """Return the checked-out branch name, or None when detached or unreadable.
+
+    Args:
+        root: The repository root.
+
+    Returns:
+        The branch name, or None when `HEAD` is detached or cannot be read.
+    """
     try:
         head = (git_dir(root) / "HEAD").read_text(encoding="utf-8").strip()
     except OSError:
@@ -68,7 +82,15 @@ def read_branch(root: Path) -> str | None:
 
 
 def branch_reason(branch: str | None, protected: frozenset[str]) -> str | None:
-    """Return why the branch itself permits the edit, or None when it is protected."""
+    """Return why the branch itself permits the edit, or None when it is protected.
+
+    Args:
+        branch: The checked-out branch, or None when detached.
+        protected: The branch names that refuse edits.
+
+    Returns:
+        The reason the edit is allowed, or None when the branch is protected.
+    """
     if branch is None:
         return "detached HEAD, no branch to protect"
     if branch not in protected:
@@ -82,7 +104,17 @@ def decide(
     branch: str | None,
     protected: frozenset[str],
 ) -> Decision:
-    """Return the decision for one tool call. Pure: every input is an argument."""
+    """Return the decision for one tool call. Pure: every input is an argument.
+
+    Args:
+        target: The file the tool call edits, or None when the payload names none.
+        root: The repository root, or None outside a repository.
+        branch: The checked-out branch, or None when detached.
+        protected: The branch names that refuse edits.
+
+    Returns:
+        Whether to block, with the reason either way.
+    """
     if target is None:
         return Decision(blocked=False, reason="no file path in payload")
     if root is None:
@@ -98,7 +130,14 @@ def decide(
 
 
 def refusal(branch: str) -> str:
-    """Return the message shown to the agent when an edit is refused."""
+    """Return the message shown to the agent when an edit is refused.
+
+    Args:
+        branch: The protected branch being edited on.
+
+    Returns:
+        The message, saying how to branch and how to override.
+    """
     return (
         f"Refusing to edit repository files while on '{branch}'. Branch first:\n"
         f"  git switch -c <type>/<short-name>\n"
@@ -109,7 +148,11 @@ def refusal(branch: str) -> str:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Return the command-line parser."""
+    """Return the command-line parser.
+
+    Returns:
+        The parser, with its `--protected` option.
+    """
     parser = argparse.ArgumentParser(
         prog="branch_guard",
         description="Block edits to repository files while on a protected branch.",
@@ -125,7 +168,14 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point. Returns an exit code; never calls sys.exit itself."""
+    """Entry point. Returns an exit code; never calls sys.exit itself.
+
+    Args:
+        argv: The command-line arguments, or None to read `sys.argv`.
+
+    Returns:
+        0 to allow the tool call, or `BLOCK` to refuse it.
+    """
     args = _build_parser().parse_args(argv)
     target = target_path(sys.stdin.read())
     session_root = find_repo_root()

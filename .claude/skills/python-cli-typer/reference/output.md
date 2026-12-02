@@ -29,7 +29,7 @@ OutputOption = Annotated[
 def ls(ctx: typer.Context, output: OutputOption = None) -> None:
     """List records."""
     settings = load_settings(global_options(ctx), output=output)
-    emit(fetch_records(), settings.output)
+    emit(fetch_records(), settings.output, build_records_table)
 ```
 
 **Do not declare `--output` only on `@app.callback()`.** A callback option is parsed at the *group*
@@ -48,16 +48,23 @@ silently emits JSON when redirected behaves differently in CI than in the termin
 it, and the failure is invisible. rich already honours `NO_COLOR` and `TERM=dumb`, so that half is
 free.
 
-For `json`, write it directly rather than through rich — no console configuration can then break it:
+`emit` in `output.py` is the one place that chooses between the formats. A command passes its
+result and the function that builds its table, by name, and never branches on the format:
 
 ```python
-def emit(rows: list[Record], fmt: OutputFormat, console: Console) -> None:
-    """Write results to stdout in the requested format."""
-    if fmt is OutputFormat.json:
-        sys.stdout.write(json.dumps([r.model_dump(mode="json") for r in rows]) + "\n")
-        return
-    console.print(_build_table(rows))
+emit(about, settings.output, build_about_table)
+emit(summary, settings.output, build_summary_table, as_data=pl.DataFrame.to_dicts)
 ```
+
+For `table` it prints what the builder returns, on `out`. For `json` it turns the result into
+plain data with `as_data` — by default pydantic's `to_jsonable_python`, which takes a model, a
+list of models, a dataclass or plain values — and writes it with `sys.stdout.write`, never through
+rich, so no console configuration can break it.
+
+**Another machine format** — `yaml`, `ndjson`, dotenv lines — is a member of `OutputFormat` and
+one branch in `emit`, over the same plain data, so every command gains it at once. A renderer
+that outgrows its command module, or that two commands share, moves to `render_<area>.py`;
+a `render/` package is the project's choice once there are many.
 
 One JSON object or array per invocation. On the error path stdout stays **empty**, with one
 exception: a partial failure, exit 3 (`PARTIAL` in `errors.py`), writes the part that succeeded

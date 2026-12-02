@@ -43,6 +43,13 @@ def resolve(file: Path, src: Path = SRC_DIR) -> Target:
 
     A file directly in `src/` belongs to no package, so it has no relative imports to protect and
     runs by path like any other script.
+
+    Args:
+        file: The file the debugger asked to run.
+        src: The directory whose packages are importable by name.
+
+    Returns:
+        The resolved path, with its module name or None to run it by path.
     """
     path = file.resolve()
     try:
@@ -69,7 +76,17 @@ def main(
     run_module: Runner = runpy.run_module,
     run_path: Runner = runpy.run_path,
 ) -> int:
-    """Run the file named first in `argv` as `__main__`, passing it the rest. Returns an exit code."""
+    """Run the file named first in `argv` as `__main__`, passing it the rest.
+
+    Args:
+        argv: The file, then its arguments; defaults to the process arguments.
+        src: The directory whose packages run as modules.
+        run_module: Runs a dotted module name; replaced in tests.
+        run_path: Runs a file by path; replaced in tests.
+
+    Returns:
+        0 when the target returns, 2 on a usage error. A target's `SystemExit` propagates.
+    """
     args = list(sys.argv[1:] if argv is None else argv)
     if not args:
         sys.stderr.write("usage: debug_module.py FILE [ARG ...]; pass the file to run first\n")

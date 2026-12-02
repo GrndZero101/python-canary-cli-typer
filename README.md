@@ -17,16 +17,16 @@ by lint config and a `prek` gate — not just documented and hoped for.
   current conditions from wttr.in over httpx, offline-tested via `httpx.MockTransport`.
 - **`tools/`** — the custom checks no off-the-shelf linter covers: `check_conventions.py` and
   `convention_rules.py` (the CLAUDE.md conventions no linter checks: `def` or `class` inside a
-  function, complex comprehensions, `raise ... from None`, computed `getattr`, an unguarded
-  `main`), `branch_guard.py` and `gate.py` (the `PreToolUse`/`PostToolUse` hooks that
-  block edits to `main` and run the lint gate on save), `stop_gate.py` (the `Stop` hook that
-  re-checks every changed file and runs the tests before a turn ends), `gate_log.py` (one line per
-  gate run in the gitignored `.gate.log`), `session_doctor.py` (the `SessionStart` hook that
-  reports the branch, and any guard switched off by a missing `prek` or git shim),
-  `finish_branch.py` (consolidates, gates, tests and merges a finished branch into `main`; see the
-  `git-workflow` skill), `hook_payload.py` (shared parsing), and
-  `debug_module.py` and `debug_pytest.py` (let the DebugMCP CLI debug a source module and a test
-  file; see below).
+  function, complex comprehensions, `raise ... from None`, computed `getattr`, an unguarded `main`,
+  a docstring missing its `Args:`, `Returns:` or `Yields:` section, which `docstring_sections.py`
+  finds), `branch_guard.py` and `gate.py` (the `PreToolUse`/`PostToolUse` hooks that block edits to
+  `main` and run the lint gate on save), `stop_gate.py` (the `Stop` hook that re-checks every
+  changed file and runs the tests before a turn ends), `gate_log.py` (one line per gate run in the
+  gitignored `.gate.log`), `session_doctor.py` (the `SessionStart` hook that reports the branch, and
+  any guard switched off by a missing `prek` or git shim), `finish_branch.py` (consolidates, gates,
+  tests and merges a finished branch into `main`; see the `git-workflow` skill), `hook_payload.py`
+  (shared parsing), and `debug_module.py` and `debug_pytest.py` (let the DebugMCP CLI debug a source
+  module and a test file; see below).
 - **`.claude/skills/`** — the conventions for this stack, loaded by an agent when they apply:
   `python-cli-typer` for commands and settings, and `python-data` and `python-tui` for a
   command that crunches files or draws a full-screen interface.

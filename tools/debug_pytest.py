@@ -21,7 +21,15 @@ IN_PROCESS = ["-n", "0"]
 
 
 def main(argv: Sequence[str] | None = None, run: PytestMain = pytest.main) -> int:
-    """Run pytest in-process with `argv`, defaulting to this process's arguments; return its code."""
+    """Run pytest in-process with `argv`, defaulting to this process's arguments.
+
+    Args:
+        argv: The pytest arguments; defaults to the process arguments.
+        run: The pytest entry point; replaced in tests.
+
+    Returns:
+        Pytest's exit code.
+    """
     args = [*IN_PROCESS, *(sys.argv[1:] if argv is None else argv)]
     return int(run(args))
 

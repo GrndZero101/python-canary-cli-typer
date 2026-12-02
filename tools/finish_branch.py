@@ -66,12 +66,32 @@ class Plan:
 
 
 def _git(runner: Runner, root: Path, *args: str) -> GateResult:
-    """Run one git command in `root`."""
+    """Run one git command in `root`.
+
+    Args:
+        runner: Executes the command.
+        root: The directory to run in.
+        *args: The arguments after `git`.
+
+    Returns:
+        The command's result.
+    """
     return runner(["git", *args], root)
 
 
 def _require(result: GateResult, what: str) -> str:
-    """Return `result`'s output, or raise naming `what` failed and why."""
+    """Return `result`'s output, or raise naming `what` failed and why.
+
+    Args:
+        result: The command's result.
+        what: A short name for the step, used in the error.
+
+    Returns:
+        The output of a command that ran and exited 0.
+
+    Raises:
+        FinishError: When the command did not run or exited non-zero.
+    """
     if result.ran and result.code == 0:
         return result.output
     msg = f"{what} failed:\n{result.output}"
@@ -79,7 +99,21 @@ def _require(result: GateResult, what: str) -> str:
 
 
 def plan(root: Path, base: str, message: str | None, runner: Runner) -> Plan:
-    """Check the starting state and settle the merge message, changing nothing."""
+    """Check the starting state and settle the merge message, changing nothing.
+
+    Args:
+        root: The repository root.
+        base: The branch to merge into.
+        message: The merge subject, or None to reuse a one-commit branch's subject.
+        runner: Executes the git commands.
+
+    Returns:
+        The settled plan.
+
+    Raises:
+        FinishError: When on `base` or detached, the tree is dirty, nothing is ahead of `base`,
+            or several commits come with no message.
+    """
     branch = _require(_git(runner, root, "branch", "--show-current"), "reading the branch")
     if not branch or branch == base:
         msg = f"run this from the branch being finished, not {branch or 'a detached HEAD'}"
@@ -107,6 +141,13 @@ def dirty_tree_message(branch: str, status: str) -> str:
 
     A file staged and then modified usually means a commit hook reformatted it and aborted the
     commit, which a quiet commit's output easily hides.
+
+    Args:
+        branch: The branch being finished.
+        status: The `git status --porcelain` output.
+
+    Returns:
+        The message, with the advice and then each changed file.
     """
     lines = status.splitlines()
     rewritten = [line for line in lines if line[:1] not in {" ", "?"} and line[1:2] == "M"]
@@ -125,14 +166,28 @@ def dirty_tree_message(branch: str, status: str) -> str:
 
 
 def _restore(target: Plan, runner: Runner, scratch: str) -> None:
-    """Abandon `scratch` and return to the original branch, which was never changed."""
+    """Abandon `scratch` and return to the original branch, which was never changed.
+
+    Args:
+        target: The plan whose branch to return to.
+        runner: Executes the git commands.
+        scratch: The temporary branch to delete.
+    """
     _git(runner, target.root, "reset", "--hard", "--quiet")
     _git(runner, target.root, "switch", "--quiet", target.branch)
     _git(runner, target.root, "branch", "-D", scratch)
 
 
 def _prose(body: str, trailers: str) -> list[str]:
-    """Return the paragraphs of `body`, less its closing trailer block if git found one."""
+    """Return the paragraphs of `body`, less its closing trailer block if git found one.
+
+    Args:
+        body: A commit's message body.
+        trailers: That commit's trailers as git parsed them.
+
+    Returns:
+        The non-empty paragraphs, in order.
+    """
     paragraphs = [part.strip() for part in body.split("\n\n") if part.strip()]
     trailer_lines = {line.strip() for line in trailers.splitlines()}
     if paragraphs and trailer_lines:
@@ -147,6 +202,13 @@ def squashed_message(target: Plan, runner: Runner) -> str:
 
     A paragraph that several commits repeat appears once, and each trailer (`Co-Authored-By:`)
     once, in the last paragraph, which is the only place git reads trailers from.
+
+    Args:
+        target: The plan whose commits are squashed.
+        runner: Executes the git commands.
+
+    Returns:
+        The full commit message.
     """
     span = f"{target.base}..{target.branch}"
     shas = _require(_git(runner, target.root, "rev-list", "--reverse", span), "listing")
@@ -167,6 +229,16 @@ def squash(target: Plan, runner: Runner) -> str:
     """Return the branch to merge, holding the whole change as one commit.
 
     A branch that is already one commit on the base tip is returned as it is.
+
+    Args:
+        target: The plan to carry out.
+        runner: Executes the git commands.
+
+    Returns:
+        The name of the branch to merge: the original, or the new squashed one.
+
+    Raises:
+        FinishError: When `base` has moved and conflicts, or the squashed commit fails.
     """
     if target.commits == 1 and target.on_base_tip:
         return target.branch
@@ -195,7 +267,18 @@ def squash(target: Plan, runner: Runner) -> str:
 
 
 def rebase_in_place(target: Plan, runner: Runner) -> str:
-    """Fold `fixup!` commits in. The rebase runs no hook, so `verify` must follow."""
+    """Fold `fixup!` commits in. The rebase runs no hook, so `verify` must follow.
+
+    Args:
+        target: The plan to carry out.
+        runner: Executes the git commands.
+
+    Returns:
+        The name of the branch to merge, which is the original.
+
+    Raises:
+        FinishError: When the autosquash rebase stops; it is aborted first.
+    """
     # `-i` with a no-op sequence editor applies the autosquash order without stopping to ask.
     autosquash = ("-c", "sequence.editor=true", "rebase", "-i", "--autosquash", target.base)
     rebased = _git(runner, target.root, *autosquash)
@@ -207,7 +290,15 @@ def rebase_in_place(target: Plan, runner: Runner) -> str:
 
 
 def _messages(target: Plan, runner: Runner) -> list[str]:
-    """Return every message merging HEAD adds to the base: each commit's, then the merge's own."""
+    """Return every message merging HEAD adds to the base: each commit's, then the merge's own.
+
+    Args:
+        target: The plan being finished.
+        runner: Executes the git commands.
+
+    Returns:
+        The distinct messages, oldest commit first.
+    """
     shas = _require(
         _git(runner, target.root, "rev-list", "--reverse", f"{target.base}..HEAD"), "listing"
     )
@@ -220,7 +311,17 @@ def _messages(target: Plan, runner: Runner) -> list[str]:
 
 
 def _check_message(target: Plan, runner: Runner, path: Path, message: str) -> None:
-    """Run the commit-msg stage on `message`, as git would, by way of the file at `path`."""
+    """Run the commit-msg stage on `message`, as git would, by way of the file at `path`.
+
+    Args:
+        target: The plan being finished.
+        runner: Executes the prek command.
+        path: Where to write the message for the check to read.
+        message: The commit message to check.
+
+    Raises:
+        FinishError: When the message check rejects `message`.
+    """
     path.write_text(f"{message}\n", encoding="utf-8")
     stage = ("--stage", "commit-msg", "--commit-msg-filename", str(path))
     checked = runner(["prek", "run", "--quiet", *stage], target.root)
@@ -238,6 +339,14 @@ def verify(target: Plan, runner: Runner, *, tests: bool) -> None:
     """Run the full gate and the tests on HEAD, and the message check on every message it adds.
 
     The git hooks would do the gate only if every shim is installed, and a missing shim is silent.
+
+    Args:
+        target: The plan being finished.
+        runner: Executes the gate and the tests.
+        tests: Whether to run the test suite.
+
+    Raises:
+        FinishError: When the gate, the tests or a message check fails.
     """
     gate = runner(["prek", "run", "--quiet", "--all-files"], target.root)
     if not gate.ran or gate.code != 0:
@@ -257,7 +366,20 @@ def verify(target: Plan, runner: Runner, *, tests: bool) -> None:
 
 
 def merge(target: Plan, source: str, runner: Runner, *, log: bool) -> str:
-    """Merge `source` into the base with `--no-ff`, delete the finished branches, return the sha."""
+    """Merge `source` into the base with `--no-ff`, delete the finished branches, return the sha.
+
+    Args:
+        target: The plan being finished.
+        source: The branch to merge.
+        runner: Executes the git commands.
+        log: Whether to list the arriving commits in the merge body.
+
+    Returns:
+        The short sha of the merge commit.
+
+    Raises:
+        FinishError: When the merge is refused; it is aborted and `source` is checked out again.
+    """
     _require(
         _git(runner, target.root, "switch", "--quiet", target.base), f"switching to {target.base}"
     )
@@ -284,7 +406,11 @@ def merge(target: Plan, source: str, runner: Runner, *, log: bool) -> str:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Return the command-line parser."""
+    """Return the command-line parser.
+
+    Returns:
+        The parser, with the message, `--keep-commits`, `--no-merge`, `--base` and `--no-tests`.
+    """
     parser = argparse.ArgumentParser(
         prog="finish_branch",
         description="Consolidate the current branch, gate it, and merge it into main.",
@@ -312,7 +438,19 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def finish(args: argparse.Namespace, root: Path, runner: Runner) -> str:
-    """Carry out the whole procedure and return what to tell the user."""
+    """Carry out the whole procedure and return what to tell the user.
+
+    Args:
+        args: The parsed command line.
+        root: The repository root.
+        runner: Executes the git, prek and test commands.
+
+    Returns:
+        A one-line summary of what was merged, or what is ready to merge.
+
+    Raises:
+        FinishError: When `--keep-commits` has no message, or a step fails.
+    """
     if args.keep_commits and args.message is None:
         msg = "--keep-commits needs a merge message that summarises the whole branch"
         raise FinishError(msg)
@@ -331,7 +469,15 @@ def finish(args: argparse.Namespace, root: Path, runner: Runner) -> str:
 
 
 def main(argv: list[str] | None = None, runner: Runner = run_subprocess) -> int:
-    """Entry point. Returns an exit code; never calls sys.exit itself."""
+    """Entry point. Returns an exit code; never calls sys.exit itself.
+
+    Args:
+        argv: The command-line arguments, or None to read `sys.argv`.
+        runner: Executes the git, prek and test commands.
+
+    Returns:
+        0 when merged or ready, `FAILED` when a step failed, `USAGE` outside a repository.
+    """
     args = _build_parser().parse_args(argv)
     root = find_repo_root()
     if root is None:

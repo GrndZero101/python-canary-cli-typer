@@ -36,7 +36,7 @@ per service. Then:
 2. **Rename and reshape it.** Change `RECORD_SCHEMA` to your input's columns, `summarize` to your
    pipeline, and `SUMMARY_SCHEMA` and `build_summary_table` to its output. Keep the layers:
    `csv_or_parquet_file` validates the argument, `scan_records` reads, `summarize` computes,
-   `emit_summary` renders, and the command only delegates.
+   `build_summary_table` renders, and the command only delegates, ending in `emit`.
 3. **Rewrite the test's five-row `RECORDS` and its `EXPECTED`**, by hand from the rows, not by
    running the pipeline and pasting what it printed.
 4. **Check:** `uv run pytest`, then `prek run --all-files`.
@@ -105,7 +105,15 @@ TOTALS_BY_REGION = (
 
 
 def totals_by_region(frame: pl.DataFrame, con: duckdb.DuckDBPyConnection) -> pl.DataFrame:
-    """Return one row per region."""
+    """Return one row per region.
+
+    Args:
+        frame: The sales, with `region` and `amount` columns.
+        con: The DuckDB connection to query through.
+
+    Returns:
+        `region` and its `total`, sorted by region.
+    """
     con.register("sales", frame)
     return con.sql(TOTALS_BY_REGION).pl()
 ```
