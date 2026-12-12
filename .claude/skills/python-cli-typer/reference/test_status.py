@@ -17,7 +17,13 @@ from python_canary_cli_typer import status
 from python_canary_cli_typer.cli import main
 from python_canary_cli_typer.errors import FAILURE, PARTIAL
 from python_canary_cli_typer.http_client import build_client
-from python_canary_cli_typer.status import Probe, http_url, probe, probe_all
+from python_canary_cli_typer.status import (
+    Probe,
+    http_url,
+    positive_seconds,
+    probe,
+    probe_all,
+)
 
 ROUTES = {
     "https://up.example.test/": 200,
@@ -54,6 +60,21 @@ def test_an_http_or_https_url_is_accepted() -> None:
 def test_anything_else_is_a_bad_parameter_naming_it(raw: str) -> None:
     with pytest.raises(typer.BadParameter, match=re.escape(repr(raw))):
         http_url(raw)
+
+
+def test_a_timeout_in_seconds_is_accepted() -> None:
+    assert positive_seconds("2.5") == 2.5
+
+
+def test_the_default_timeout_passes_through_unchanged() -> None:
+    """typer calls the parser with an omitted option's default, a float, not a str."""
+    assert positive_seconds(10.0) == 10.0
+
+
+@pytest.mark.parametrize("raw", ["soon", "0", "-1", "nan", "inf", ""])
+def test_a_timeout_that_is_not_positive_seconds_is_a_bad_parameter(raw: str) -> None:
+    with pytest.raises(typer.BadParameter, match=re.escape(repr(raw))):
+        positive_seconds(raw)
 
 
 def test_a_url_that_answers_is_ok() -> None:
@@ -128,6 +149,21 @@ def test_all_failed_exits_1_with_stdout_empty(capsys: pytest.CaptureFixture[str]
 def test_the_default_is_a_table(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["status", "https://up.example.test/"]) == 0
     assert "Status" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("mocked_network")
+def test_the_timeout_may_be_omitted_or_given(capsys: pytest.CaptureFixture[str]) -> None:
+    """Omitted, typer runs the default through `positive_seconds`; a str-only parser crashes."""
+    assert main(["status", "https://up.example.test/", "-o", "json"]) == 0
+    assert main(["status", "https://up.example.test/", "--timeout", "2.5", "-o", "json"]) == 0
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_a_bad_timeout_is_a_usage_error_naming_it(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["status", "https://up.example.test/", "--timeout", "0"]) == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "'0'" in captured.err
 
 
 def test_no_url_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:

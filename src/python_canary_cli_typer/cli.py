@@ -42,7 +42,7 @@ def configure(
     verbose: VerboseOption = None,
     config: ConfigOption = None,
     # Acted on by its eager callback before this body runs, so it is never read here.
-    version: VersionOption = False,  # ruff: ignore[unused-function-argument]
+    version: VersionOption = False,  # ruff: ignore[unused-function-parameter]
 ) -> None:
     """Global options go before the command name."""
     options = GlobalOptions(verbose=verbose, config=config)
