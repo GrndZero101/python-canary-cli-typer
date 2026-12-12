@@ -149,9 +149,10 @@ The convention rows are checked by `/code-review`, not by a linter. They matter 
 
 ## Escape hatch
 
-Each `check_conventions.py` rule has an id, and a line opts out of one with `# noqa: <id>` —
-`# noqa: nested-def` on the `def` line of a closure that genuinely cannot be returned, say. Name
-several ids with commas. Use it rarely and say why in a comment beside it.
+Each `check_conventions.py` rule has an id, and a line opts out of one with
+`# conventions: allow <id>` — `# conventions: allow nested-def` on the `def` line of a closure that
+genuinely cannot be returned, say. Name several ids with commas. Not `# noqa: <id>`: that is ruff's,
+which warns on an id that is not a code. Use it rarely and say why in a comment beside it.
 
 ## Git
 

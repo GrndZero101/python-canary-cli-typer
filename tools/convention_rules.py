@@ -2,8 +2,11 @@
 
 Each rule is a function from a parsed module to `Hit`s, and each hit's message names the fix, not
 just the violation. What is particular to one hit — the names involved — goes in its `detail`, so
-the advice itself is identical across hits and the report can print it once. A line opts out of one rule with `# noqa: <rule-id>` — several ids may be
-listed, separated by commas — and the comment beside it should say why.
+the advice itself is identical across hits and the report can print it once. A line opts out of
+one rule with `# conventions: allow <rule-id>` — several ids may be listed, separated by commas —
+and a comment beside it should say why. The marker is not `# noqa:`, because ruff reads every
+`# noqa:` as its own: it warns that a rule id is not a code, and `RUF100`'s fix deletes the whole
+directive when it also names a ruff code that is unused.
 
 | Rule id | Flags |
 |---|---|
@@ -39,8 +42,8 @@ FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 DYNAMIC_ATTRIBUTE_CALLS = frozenset({"getattr", "setattr", "delattr"})
 ATTRIBUTE_NAME_ARG = 1  # getattr(obj, name, ...): the name is the second positional argument
-NOQA_MARK = "# noqa:"
-NOQA_SEPARATORS = re.compile(r"[,\s]+")
+ALLOW_MARK = "# conventions: allow"
+ALLOW_SEPARATORS = re.compile(r"[,\s]+")
 HTTPX_CLIENTS = frozenset({"Client", "AsyncClient"})
 # httpx's module-level shortcuts, each of which builds a throwaway client with the defaults.
 HTTPX_SHORTCUTS = frozenset({
@@ -705,19 +708,22 @@ def _rules_for(path: Path) -> tuple[Callable[[ast.Module], list[Hit]], ...]:
 
 
 def suppressed(line: str, rule: str) -> bool:
-    """Return whether `line` carries `# noqa:` naming `rule`.
+    """Return whether `line` carries `# conventions: allow` naming `rule`.
+
+    The ids run to the end of the line or to the next `#`, which starts a comment of its own.
 
     Args:
         line: The source line to read.
         rule: The rule id to look for.
 
     Returns:
-        True when the rule is among those the `# noqa:` comment names.
+        True when the rule is among those the marker names.
     """
-    start = line.find(NOQA_MARK)
+    start = line.find(ALLOW_MARK)
     if start == -1:
         return False
-    named = NOQA_SEPARATORS.split(line[start + len(NOQA_MARK) :])
+    listed = line[start + len(ALLOW_MARK) :].split("#", maxsplit=1)[0]
+    named = ALLOW_SEPARATORS.split(listed)
     return rule in named
 
 
