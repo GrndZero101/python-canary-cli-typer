@@ -34,7 +34,7 @@ def ls(ctx: typer.Context, output: OutputOption = None) -> None:
 
 **Do not declare `--output` only on `@app.callback()`.** A callback option is parsed at the *group*
 level, so `tool -o json ls` works but `tool ls -o json` fails with `No such option: -o` — and the
-second is where people actually type it. Verified on typer 0.27. The alias costs one line per
+second is where people actually type it. Verified on typer 0.29.3. The alias costs one line per
 command and puts the flag where it is expected.
 
 Reserve the callback for options that genuinely belong to the group, like `--verbose` or

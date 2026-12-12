@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.14"
-# dependencies = ["pyyaml>=6.0"]
+# dependencies = ["pyyaml>=6.0.4"]
 #
 # [tool.uv]
 # exclude-newer = "2026-10-17T00:00:00Z"
