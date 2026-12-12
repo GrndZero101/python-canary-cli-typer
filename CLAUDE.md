@@ -7,6 +7,11 @@ already committed, is caught too. An unused import or an undefined name is the o
 edit time: a change made over several edits passes through both, so the edit stands and they are
 reported. The Stop hook and the commit still block on them.
 
+**The hooks run only when Claude Code starts at the repo root.** Started in a subdirectory, a
+session loads this file but not `.claude/settings.json`, so nothing above is enforced until commit.
+If your primary working directory is not the repo root, say so and ask the owner to `/cd` there
+before the first edit.
+
 ## Structure
 
 - **Never define a function inside another function.** The only exception is a decorator or factory
