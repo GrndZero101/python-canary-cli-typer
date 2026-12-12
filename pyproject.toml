@@ -10,12 +10,12 @@ requires-python = ">=3.14"
 license = "MIT"
 dependencies = [
     "httpx>=0.28.1",
-    "loguru>=0.7.3",
-    "pydantic>=2.13.4",
-    "pydantic-settings>=2.15.0",
-    "pyyaml>=6.0.3",
+    "loguru>=0.8.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.4",
     "rich>=15.0.0",
-    "typer>=0.27.0",
+    "typer>=0.29.3",
 ]
 
 [project.scripts]
@@ -25,15 +25,15 @@ tdf-cli = "python_canary_cli_typer.cli:main"
 # moves up with each uv minor release. The generation tests fail when the uv running them is outside
 # it, which is the signal to raise both numbers.
 [build-system]
-requires = ["uv_build>=0.13.0,<0.14.0"]
+requires = ["uv_build>=0.13.15,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "debugpy>=1.8.21",
-    "pytest>=9.1.1",
+    "debugpy>=1.8.22",
+    "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "pytest-xdist[psutil]>=3.8.0",
+    "pytest-xdist[psutil]>=3.9.0",
 ]
 
 # ---------------------------------------------------------------------------

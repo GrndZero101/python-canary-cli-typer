@@ -3,7 +3,7 @@
 Why the scaffold sets `add_completion=False`, and how users get completion instead.
 
 Typer's installer is destructive and wrong under a custom `$ZDOTDIR`
-(`typer/_completion_shared.py`, verified in 0.27.0):
+(`typer/_completion_shared.py`, verified in 0.29.3):
 
 - `zshrc_path = Path.home() / ".zshrc"` — **`$ZDOTDIR` is never consulted**, so with a custom
   location it writes to a file zsh never reads.
@@ -26,7 +26,7 @@ _TOOL_COMPLETE=source_zsh tool > "${ZDOTDIR:-$HOME}/completions/_tool"
 
 `add_completion=False` has a side effect: typer registers its shells only while it builds the
 `--install-completion` options, so without them every `source_<shell>` answers "Shell zsh not
-supported" (verified in 0.27). `main` in `cli.py` calls `typer.completion.completion_init()` first
+supported" (verified in 0.29.3). `main` in `cli.py` calls `typer.completion.completion_init()` first
 to register them, and `tests/test_completion.py` checks every shell emits a script. Keep both.
 
 That output is a clean `#compdef` block with no `fpath` or `compinit` lines. The env var is derived
