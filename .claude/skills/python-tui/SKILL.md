@@ -44,7 +44,8 @@ a CSV file as a table that narrows as you type. Then:
    `browse.py` only lays out widgets and forwards events to it.
 3. **Test the logic as plain functions** (`test_rows.py`), and the app through Pilot
    (`test_browse.py`): one test per interaction that matters, not per widget.
-4. **Check:** `uv run pytest`, then `prek run --all-files`.
+4. **Check:** `uv run pytest`, then `prek run --files <each new and changed file>`.
+   `prek run --all-files` checks only what git tracks, so it skips a new file until `git add`.
 
 `pytest-asyncio` runs the async Pilot tests; `textual-dev` provides `textual console`.
 

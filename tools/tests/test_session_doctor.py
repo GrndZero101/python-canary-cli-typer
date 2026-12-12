@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from gate import GateResult
 from session_doctor import (
+    HOOK_LIST_COMMAND,
     INSTALL_SHIMS,
     SHIMS,
     UV_RELEASES,
@@ -26,13 +27,25 @@ STATUS = "## feat/x...origin/feat/x"
 UV = "0.13.1"
 
 
-def _git(hooks: str, command: Sequence[str], cwd: Path, uv: str = UV) -> GateResult:
-    """Answer `git status` with STATUS, `git rev-parse --git-path hooks` with `hooks`, and
-    `uv self version --short` with `uv`.
+def _git(
+    hooks: str,
+    command: Sequence[str],
+    cwd: Path,
+    uv: str = UV,
+    registered: Sequence[str] = (),
+) -> GateResult:
+    """Answer `git status` with STATUS, `git rev-parse --git-path hooks` with `hooks`,
+    `uv self version --short` with `uv`, and `git hook list <type>` as git 2.54 does when the
+    types in `registered` are in git config: by name, or with exit 1 when there is none.
     """
     del cwd
     if list(command) == UV_VERSION_COMMAND:
         return GateResult(code=0, output=f"{uv}\n")
+    if list(command[:-1]) == HOOK_LIST_COMMAND:
+        hook_type = command[-1]
+        if hook_type in registered:
+            return GateResult(code=0, output=f"prek-managed-{hook_type}\n")
+        return GateResult(code=1, output=f"warning: no hooks found for event '{hook_type}'\n")
     if "rev-parse" in command:
         return GateResult(code=0, output=hooks)
     return GateResult(code=0, output=STATUS)
@@ -107,7 +120,24 @@ def test_a_missing_shim_is_named_with_the_command_that_installs_all_three(
 
 def test_missing_shims_keeps_install_order(tmp_path: Path) -> None:
     (tmp_path / "commit-msg").write_text("", encoding="utf-8")
-    assert missing_shims(tmp_path) == ["pre-commit", "pre-merge-commit"]
+    runner = functools.partial(_git, "")
+    assert missing_shims(tmp_path, tmp_path, runner) == ["pre-commit", "pre-merge-commit"]
+
+
+def test_a_shim_is_a_file_or_a_hook_registered_in_git_config(tmp_path: Path) -> None:
+    """prek 0.6 on git 2.54 and later writes no file: the hook is an entry in git config."""
+    (tmp_path / "pre-commit").write_text("", encoding="utf-8")
+    runner = functools.partial(_git, "", registered=["commit-msg"])
+    assert missing_shims(tmp_path, tmp_path, runner) == ["pre-merge-commit"]
+
+
+def test_hooks_registered_only_in_git_config_print_only_the_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _repo(tmp_path, monkeypatch, shims=[])
+    runner = functools.partial(_git, str(Path(".git") / "hooks"), registered=SHIMS)
+    assert main([], runner=runner, which=_found, fetch=_current) == 0
+    assert capsys.readouterr().out == f"{STATUS}\n"
 
 
 def test_render_is_plain_text_without_problems() -> None:

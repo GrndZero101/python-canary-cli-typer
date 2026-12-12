@@ -76,7 +76,7 @@ def format_finding(finding: Finding) -> str:
     """
     return (
         f"{_location(finding)} {finding.message}\n"
-        f"  If it is genuinely needed, add `# noqa: {finding.rule}` to that line and say why."
+        f"  If it is genuinely needed, add `# conventions: allow {finding.rule}` to that line and say why."
     )
 
 

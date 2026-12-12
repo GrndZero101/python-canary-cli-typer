@@ -6,8 +6,10 @@
 
 It has the shape every command here should have, the same as the scaffold's `about`:
 
-- `http_url` validates each argument as typer parses it: a bad one is a usage error, exit 2,
-  through typer's own message, before any work starts.
+- `http_url` validates each argument as typer parses it, and `positive_seconds` the `--timeout`:
+  a bad one is a usage error, exit 2, through typer's own message, before any work starts.
+  typer passes an omitted option's default through its parser too, as the default's own type,
+  so `positive_seconds` takes `str | float` and returns a float unchanged.
 - `probe` and `probe_all` do the work. They take the client as a parameter, so a test passes one
   backed by `httpx.MockTransport`, and a debugger can call them with literal arguments.
 - `build_status_table` renders the table; `emit` in `output.py` writes it, or the JSON.
@@ -19,6 +21,7 @@ printing, so stdout stays empty, stderr names each failure and the command exits
 `tool status ... && deploy` stops.
 """
 
+import math
 from typing import Annotated
 
 import httpx
@@ -33,6 +36,7 @@ from .http_client import build_client
 from .options import OutputOption, global_options
 from .output import emit
 
+DEFAULT_TIMEOUT_SECONDS = 10.0
 FIRST_ERROR_STATUS = 400
 URL_SCHEMES = ("http://", "https://")
 
@@ -65,6 +69,34 @@ def http_url(raw: str) -> str:
         msg = f"expected an http:// or https:// URL, got {raw!r}"
         raise typer.BadParameter(msg)
     return raw
+
+
+def positive_seconds(raw: str | float) -> float:
+    """Return `raw` as a number of seconds above zero. typer calls this for `--timeout`.
+
+    When `--timeout` is omitted, typer calls this with the default, `10.0`, not `"10.0"`: a value
+    already of the target type is returned as it is.
+
+    Args:
+        raw: The option as typed, or its default.
+
+    Returns:
+        The number of seconds.
+
+    Raises:
+        typer.BadParameter: If `raw` is not a number, or is not above zero and finite.
+    """
+    if isinstance(raw, float):
+        return raw
+    try:
+        seconds = float(raw)
+    except ValueError as exc:
+        msg = f"expected a number of seconds such as 2.5, got {raw!r}"
+        raise typer.BadParameter(msg) from exc
+    if not 0 < seconds < math.inf:
+        msg = f"expected a number of seconds above zero, got {raw!r}"
+        raise typer.BadParameter(msg)
+    return seconds
 
 
 def probe(client: httpx.Client, url: str) -> Probe:
@@ -143,11 +175,20 @@ def status_command(
         list[str],
         typer.Argument(parser=http_url, metavar="URL", help="One or more URLs to check."),
     ],
+    timeout: Annotated[
+        float,
+        typer.Option(
+            "--timeout",
+            parser=positive_seconds,
+            metavar="SECONDS",
+            help="How long to wait for each URL.",
+        ),
+    ] = DEFAULT_TIMEOUT_SECONDS,
     output: OutputOption = None,
 ) -> None:
     """Check that each URL answers without an error status."""  # noqa: DOC501 - a command's docstring is its --help
     settings = load_settings(global_options(ctx), output=output)
-    with build_client() as client:
+    with build_client(timeout=httpx.Timeout(timeout)) as client:
         probes = probe_all(client, urls)
     failed = [result for result in probes if not result.ok]
     if len(failed) == len(probes):

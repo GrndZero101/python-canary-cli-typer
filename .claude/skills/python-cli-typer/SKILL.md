@@ -65,7 +65,8 @@ a command that calls an API, start from `reference/status.py` instead — the ne
    warning into a failure. A test server closes its listening socket, or the
    `PytestUnraisableExceptionWarning` fails the run the same way.
 
-4. **Check:** `uv run pytest`, then `prek run --all-files`.
+4. **Check:** `uv run pytest`, then `prek run --files <each new and changed file>`.
+   `prek run --all-files` checks only what git tracks, so it skips a new file until `git add`.
 
 ## Recipe: a command group
 
@@ -143,24 +144,59 @@ client is a parameter with a default, never a module-level singleton.
 
 For any value that is not a plain `str`, `int` or `Path` — an amount, a `BASE/QUOTE` pair, a URL —
 parse it in a function typer calls, so a bad value is typer's own usage error (exit 2, "Invalid
-value for 'AMOUNT': ...") before the command body runs. `reference/status.py` has `http_url`.
+value for 'AMOUNT': ...") before the command body runs. `reference/status.py` has `http_url`
+for an argument and `positive_seconds` for an option.
 
-1. **Write `<what_it_accepts>(raw: str) -> <Type>`** in the command's module: `http_url`,
-   `csv_file`, `host_or_url`. The help shows the function's name as the argument's type, so
-   `URL <http_url>` tells the user something where `URL <parse_url>` reads as internals. It
-   returns the parsed value or raises `typer.BadParameter` naming the value and the expected form;
-   for a `Decimal`, `raise typer.BadParameter(msg) from exc` on `InvalidOperation`.
-
-2. **Declare it**, typed as what the parser returns, with a metavar for the usage line:
+1. **Write `<what_it_accepts>(raw: str | <Type>) -> <Type>`** in the command's module:
+   `decimal_amount`, `http_url`, `csv_file`. It returns the parsed value or raises
+   `typer.BadParameter` naming the value and the expected form. **typer runs an omitted option's
+   default through the parser too, as the default itself** — `Decimal(0)`, not `"0"` — so a value
+   that is already `<Type>` goes back unchanged, before any `str` method touches it:
 
    ```python
-   amount: Annotated[Decimal, typer.Argument(parser=decimal_amount, metavar="AMOUNT")]
-   margin: Annotated[Decimal, typer.Option("--margin", "-m", parser=decimal_amount)] = Decimal(0)
+   def decimal_amount(raw: str | Decimal) -> Decimal:
+       """Return `raw` as a finite amount. typer calls this for each amount, and for a default.
+
+       Args:
+           raw: The value as typed, or an omitted option's default.
+
+       Returns:
+           The amount.
+
+       Raises:
+           typer.BadParameter: If `raw` is not a finite number.
+       """
+       if isinstance(raw, Decimal):
+           return raw
+       try:
+           amount = Decimal(raw)
+       except InvalidOperation as exc:
+           msg = f"expected an amount such as 12.50, got {raw!r}"
+           raise typer.BadParameter(msg) from exc
+       if not amount.is_finite():
+           msg = f"expected a finite amount, got {raw!r}"
+           raise typer.BadParameter(msg)
+       return amount
+   ```
+
+   An argument has no default, and a `None` default is never parsed, so a parser used only there
+   may take `str` alone, as `http_url` does.
+
+2. **Declare it**, typed as what the parser returns. The help shows that type, `<Decimal>`, not the
+   parser's name. `metavar=` labels it: on an option it replaces `<Decimal>` in the help, on an
+   argument it is the argument's name in the usage line and the help.
+
+   ```python
+   amount: Annotated[Decimal, typer.Argument(parser=decimal_amount, metavar="AMOUNT")],
+   margin: Annotated[
+       Decimal, typer.Option("--margin", "-m", parser=decimal_amount, metavar="AMOUNT")
+   ] = Decimal(0),
    ```
 
 3. **Test both halves**, as `test_status.py` does: the parser directly, with each malformed form
-   (`pytest.raises(typer.BadParameter)`), and one bad value through `main`, asserting exit 2,
-   empty stdout and the value named on stderr.
+   (`pytest.raises(typer.BadParameter)`) and with the default; then through `main`, one bad value,
+   asserting exit 2, empty stdout and the value named on stderr, and the command with every such
+   option omitted, which is the only call that hands the parser its default.
 
 Never check the value in the command body and raise `typer.Exit(2)` by hand: typer then prints no
 usage line, and the message format differs from every other usage error.
@@ -257,7 +293,7 @@ the app callback must not load settings before it: "A command that repairs the c
 - **A command with more flags than the argument limit** (5) keeps one parameter per flag, as typer
   requires; never bundle them into a dict or a dataclass to dodge the count. Make every option
   keyword-only after `*`, which also clears the positional-argument rule, and put
-  `# ruff: ignore[too-many-arguments]` on the `def` line. A long list of flags on one command is a
+  `# ruff: ignore[too-many-parameters]` on the `def` line. A long list of flags on one command is a
   hint to split it in two, so look at that first.
 - **Every command that emits data takes `--output`/`-o`**, declared per command with
   `OutputOption`, not on the callback. The format never changes because stdout is a pipe.

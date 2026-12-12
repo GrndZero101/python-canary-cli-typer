@@ -48,7 +48,8 @@ They pass the gate and their tests exactly as copied (a generation test proves i
 
 3. **Test** the pieces, then `main` through `capsys`, and keep the one smoke test (below).
 
-4. **Check:** `uv run pytest`, then `prek run --all-files`.
+4. **Check:** `uv run pytest`, then `prek run --files <each new and changed file>`.
+   `prek run --all-files` checks only what git tracks, so it skips a new file until `git add`.
 
 ## The header
 

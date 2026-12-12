@@ -39,7 +39,8 @@ per service. Then:
    `build_summary_table` renders, and the command only delegates, ending in `emit`.
 3. **Rewrite the test's five-row `RECORDS` and its `EXPECTED`**, by hand from the rows, not by
    running the pipeline and pasting what it printed.
-4. **Check:** `uv run pytest`, then `prek run --all-files`.
+4. **Check:** `uv run pytest`, then `prek run --files <each new and changed file>`.
+   `prek run --all-files` checks only what git tracks, so it skips a new file until `git add`.
 
 ## Rules every data command follows
 

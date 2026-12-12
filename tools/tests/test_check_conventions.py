@@ -324,9 +324,9 @@ EXEMPTIONS = {
                 return _a
             return None
     """,
-    "noqa suppression": """
+    "allow marker": """
         def outer():
-            def _cb():  # noqa: nested-def
+            def _cb():  # conventions: allow nested-def
                 return 3
             return _cb()
     """,
@@ -463,12 +463,12 @@ EXEMPTIONS = {
         def make(option=Option("-x")):
             return option
     """,
-    "noqa naming several rules": """
+    "allow marker naming several rules": """
         def parse(text):
             try:
                 return int(text)
             except ValueError:
-                raise TypeError("bad") from None  # noqa: dynamic-attribute, raise-from-none
+                raise TypeError("bad") from None  # conventions: allow dynamic-attribute, raise-from-none
     """,
     "every section present": """
         from collections.abc import Iterator
@@ -564,8 +564,8 @@ EXEMPTIONS = {
             \"\"\"Hold the lock.\"\"\"
             yield
     """,
-    "noqa on a section rule": """
-        def greet(name: str) -> None:  # noqa: missing-args-section
+    "allow marker on a section rule": """
+        def greet(name: str) -> None:  # conventions: allow missing-args-section
             \"\"\"Greet someone by name.\"\"\"
     """,
 }
@@ -666,12 +666,26 @@ def test_reports_only_the_outermost_of_nested_comprehensions(tmp_path: Path) -> 
     assert len(findings) == 1
 
 
-def test_noqa_must_name_the_rule() -> None:
+def test_allow_marker_must_name_the_rule() -> None:
     """Silencing one rule must not silence another on the same line."""
-    assert suppressed("x  # noqa: raise-from-none", "raise-from-none")
-    assert suppressed("x  # noqa: nested-def,raise-from-none", "raise-from-none")
-    assert not suppressed("x  # noqa: nested-def", "raise-from-none")
+    assert suppressed("x  # conventions: allow raise-from-none", "raise-from-none")
+    assert suppressed("x  # conventions: allow nested-def,raise-from-none", "raise-from-none")
+    assert not suppressed("x  # conventions: allow nested-def", "raise-from-none")
     assert not suppressed("x  # raise-from-none", "raise-from-none")
+
+
+def test_allow_marker_sits_beside_a_ruff_noqa_and_a_reason() -> None:
+    """A ruff `noqa` before the marker and a comment after it leave the ids intact."""
+    line = "x  # noqa: S310  # conventions: allow raise-from-none  # cause logged above"
+    assert suppressed(line, "raise-from-none")
+    assert not suppressed(
+        "x  # conventions: allow nested-def  # not raise-from-none", "raise-from-none"
+    )
+
+
+def test_ruff_noqa_does_not_silence_a_convention() -> None:
+    """The old form is ruff's alone now, so it must not opt out of a convention."""
+    assert not suppressed("x  # noqa: raise-from-none", "raise-from-none")
 
 
 def test_message_names_location_rule_and_opt_out(tmp_path: Path) -> None:
@@ -679,7 +693,7 @@ def test_message_names_location_rule_and_opt_out(tmp_path: Path) -> None:
     rendered = format_finding(check_file(path)[0])
     assert rendered.startswith(f"{path}:5: raise-from-none: ")
     assert "from exc" in rendered
-    assert "# noqa: raise-from-none" in rendered
+    assert "# conventions: allow raise-from-none" in rendered
 
 
 def test_a_repeated_message_is_shown_once(tmp_path: Path) -> None:

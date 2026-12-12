@@ -10,7 +10,10 @@ stops running and nothing says so. This hook is where that becomes visible. It c
 - **`prek` on PATH.** Without it the edit-time gate, the stop gate and every git hook do nothing.
 - **All three git shims** — `pre-commit`, `commit-msg` and `pre-merge-commit`. `prek install`
   alone wires only the first, which silently drops the commit-message check and makes
-  `git merge --no-ff` into `main` fail.
+  `git merge --no-ff` into `main` fail. A shim is a file in the hooks directory or, from prek 0.6
+  on a git with config-based hooks (2.54 and later), an entry in git config that writes no file;
+  `git hook list` names either kind, and an older git, where prek still writes the file, has no
+  such command.
 
 It also says when uv is behind its latest release. That is advice, not a guard: the template pins
 no uv and is checked against the latest, so an older one is what is likely to differ. The latest
@@ -37,6 +40,8 @@ SHIMS = ("pre-commit", "commit-msg", "pre-merge-commit")
 STATUS_COMMAND = ["git", "status", "--short", "--branch"]
 # Resolves a linked worktree's hooks to the main repository's, and honours `core.hooksPath`.
 HOOKS_PATH_COMMAND = ["git", "rev-parse", "--git-path", "hooks"]
+# Followed by a hook type; lists file and config hooks alike, and exits 1 when there are none.
+HOOK_LIST_COMMAND = ["git", "hook", "list"]
 INSTALL_SHIMS = "prek install -t pre-commit -t commit-msg -t pre-merge-commit"
 UV_VERSION_COMMAND = ["uv", "self", "version", "--short"]
 # The latest uv release, from PyPI's JSON API, which needs no token.
@@ -78,16 +83,30 @@ def hooks_dir(root: Path, runner: Runner) -> Path | None:
     return root / result.output.strip()
 
 
-def missing_shims(directory: Path) -> list[str]:
-    """Return the shims absent from `directory`, in the order they are installed.
+def _registered(root: Path, name: str, runner: Runner) -> bool:
+    """Return whether git names a hook of type `name`, as a file or as an entry in git config."""
+    result = runner([*HOOK_LIST_COMMAND, name], root)
+    return result.ran and result.code == 0 and bool(result.output.strip())
+
+
+def missing_shims(root: Path, directory: Path, runner: Runner) -> list[str]:
+    """Return the shims git would not run, in the order they are installed.
+
+    A file in `directory` settles it without asking git, so only a missing file costs a command.
 
     Args:
+        root: The repository root to ask git about.
         directory: The git hooks directory.
+        runner: Runs `git hook list` for a shim with no file.
 
     Returns:
-        The names from `SHIMS` that are not files there; empty when all are installed.
+        The names from `SHIMS` with neither a file nor a registered hook; empty when all are on.
     """
-    return [name for name in SHIMS if not (directory / name).is_file()]
+    return [
+        name
+        for name in SHIMS
+        if not (directory / name).is_file() and not _registered(root, name, runner)
+    ]
 
 
 def find_problems(root: Path, runner: Runner, which: Which) -> list[str]:
@@ -108,7 +127,7 @@ def find_problems(root: Path, runner: Runner, which: Which) -> list[str]:
             "Fix: uv tool install prek"
         )
     directory = hooks_dir(root, runner)
-    absent = missing_shims(directory) if directory is not None else []
+    absent = missing_shims(root, directory, runner) if directory is not None else []
     if absent:
         problems.append(
             f"git hook shim(s) missing: {', '.join(absent)}. Commits skip those checks. "
